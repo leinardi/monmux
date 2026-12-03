@@ -73,12 +73,12 @@ lists a connected connector.
 The display monmux would have written to cannot be written to. `monmux info` gives the reason in its
 status:
 
-- `no-ddc-channel` — the connector exposes no `ddc` link, and `ddcutil detect` did not place it
-  on exactly one bus either. Common on ports wired through some docks and adapters, and on
-  DisplayPort MST hubs. Try connecting the monitor directly. On the NVIDIA proprietary driver,
-  which creates no `ddc` links, check that `ddcutil detect --verbose` lists the monitor as a
-  `Display` with its `DRM_connector`; the conditions monmux requires are in
-  [the backend notes](backends.md#connectors-with-no-ddc-link).
+- `no-ddc-channel` — neither sysfs nor `ddcutil detect` identified a single bus. Common on ports
+  wired through some docks and adapters, and on DisplayPort MST hubs. Try connecting the monitor
+  directly. On the NVIDIA proprietary driver, which creates no `ddc` links, check that
+  `ddcutil detect --verbose` lists the monitor as a `Display` with its `DRM_connector`; the
+  conditions monmux requires are in
+  [the backend notes](backends.md#connectors-without-an-unambiguous-sysfs-bus).
 - `edid-unreadable` — the EDID could not be read or did not parse. Often a cable or an adapter; try
   another one.
 - `no-uuid` — macOS gave the display no system UUID, which is the only way monmux can address it

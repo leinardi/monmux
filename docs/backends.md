@@ -38,24 +38,28 @@ those options fails here rather than in the middle of a write.
 ### ddcutil enumeration
 
 Displays come from `/sys/class/drm`, not from `ddcutil`. For every connector whose `status` reads
-`connected`, monmux reads the `edid` file and resolves the `ddc` symlink to an I²C bus:
+`connected`, monmux reads the `edid` file. It prefers a single I²C adapter registered directly
+under the connector. On AMD DisplayPort, this is the AUX adapter; the `ddc` symlink can point to a
+hardware I²C bus that doesn't carry DDC for that monitor. If there is no connector-local adapter,
+monmux follows the `ddc` symlink.
 
 | What it finds | Result |
 | --- | --- |
-| EDID parses, `ddc` link present | `writable`, status `ok`, handle is the connector name |
-| EDID parses, no `ddc` link, bus found by `ddcutil detect` | `writable`, status `ok` |
+| EDID parses, bus identified by sysfs | `writable`, status `ok`, handle is the connector name |
+| EDID parses, bus identified by `ddcutil detect` | `writable`, status `ok` |
 | EDID missing or unparsable | not writable, status `edid-unreadable` |
-| no `ddc` link, and no bus found | not writable, status `no-ddc-channel` |
+| no bus identified | not writable, status `no-ddc-channel` |
 
 The raw EDID bytes and the bus number are kept inside the backend and never exported. The displays
 themselves come from sysfs alone, so `info` lists your monitors even when `ddcutil` is missing or
 too old — the checks then say why nothing can be switched.
 
-### Connectors with no `ddc` link
+### Connectors without an unambiguous sysfs bus
 
-Some drivers give a connector no `ddc` link at all; the NVIDIA proprietary driver is the common
-case. For those connectors, and only when there is at least one, monmux runs the read-only
-`ddcutil detect --verbose` once and places the connector on a bus only if every one of these holds:
+Some drivers supply neither a connector-local adapter nor a `ddc` link; the NVIDIA proprietary
+driver is a common case. Other connectors can expose more than one local adapter. When sysfs does
+not identify a single bus, monmux runs the read-only `ddcutil detect --verbose` once and places the
+connector on a bus only if every one of these holds:
 
 - block 0 of the connector's sysfs EDID matches, byte for byte, the EDID dump of exactly one bus. An
   EDID on two buses — a mirrored or MST setup — places it on neither;
@@ -103,8 +107,7 @@ The EDID hex identifies a physical unit, so it is masked in output unless `--sho
 
 - The same monitor can report a different EDID product code depending on which input it is
   displaying. That is why a catalog model can carry several identities.
-- `ddcutil detect` is not used for enumeration. It is read-only and useful for humans, but sysfs is
-  the more direct answer and it needs no tool at all.
+- `ddcutil detect` is only used to place a connector when sysfs does not identify a single bus.
 
 ## macOS: `m1ddc`
 

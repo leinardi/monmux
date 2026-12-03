@@ -215,6 +215,56 @@ func TestExecuteRefusesWhenTheEDIDChanged(t *testing.T) {
 	assertNoWrite(t, world)
 }
 
+func TestDisplayPortPrefersItsConnectorLocalAUXBus(t *testing.T) {
+	t.Parallel()
+
+	world := newWorld(t)
+	aux := filepath.Join(world.sysfs, connector, "i2c-7")
+	mkdir(t, aux)
+	world.addBus(t, "i2c-7")
+
+	err := os.Remove(filepath.Join(world.dev, bus))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	display := world.ready(t)[0]
+
+	err = world.backend.Ready(t.Context(), display)
+	if err != nil {
+		t.Fatalf("Ready() refused the AUX bus: %v", err)
+	}
+
+	err = os.Rename(aux, filepath.Join(filepath.Dir(aux), "i2c-8"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = world.backend.Execute(t.Context(), display, operation(t))
+	if !refusal.Is(err, refusal.IdentityChanged) {
+		t.Errorf("error = %v, want identity-changed", err)
+	}
+
+	assertNoWrite(t, world)
+}
+
+func TestAmbiguousConnectorLocalBusesDoNotUseTheDDCLink(t *testing.T) {
+	t.Parallel()
+
+	world := newWorld(t)
+	mkdir(t, filepath.Join(world.sysfs, connector, "i2c-7"))
+	mkdir(t, filepath.Join(world.sysfs, connector, "i2c-8"))
+
+	display := world.ready(t)[0]
+	if display.Writable || display.Status != backend.StatusNoDDCChannel {
+		t.Errorf(
+			"writable = %t, status = %q, want no DDC channel",
+			display.Writable,
+			display.Status,
+		)
+	}
+}
+
 func TestExecuteRefusesWhenTheDisplayMovedBus(t *testing.T) {
 	t.Parallel()
 

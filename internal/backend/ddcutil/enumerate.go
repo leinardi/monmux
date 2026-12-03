@@ -47,7 +47,8 @@ const (
 	writeOK = 0x2
 )
 
-// busPattern matches the I2C bus a connector's ddc link points at.
+// busPattern matches an I2C bus name: an adapter under a connector, or the
+// target of its ddc link.
 var busPattern = regexp.MustCompile(`^i2c-\d+$`)
 
 // Enumerate lists the connected displays. Displays monmux cannot write to are
@@ -115,8 +116,8 @@ func connected(directory string) bool {
 
 // inspect reads one connector. A display whose EDID will not parse, or which
 // exposes no DDC channel, comes back unwritable with the reason in Status. One
-// with a good EDID and no ddc link also returns that EDID, so the caller can
-// look its bus up with ddcutil instead.
+// with a good EDID but no unambiguous sysfs bus also returns that EDID, so the
+// caller can look its bus up with ddcutil instead.
 func inspect(directory, name string) (backend.Display, connector, bool) {
 	display := backend.Display{
 		Handle: name,
@@ -152,11 +153,9 @@ func inspect(directory, name string) (backend.Display, connector, bool) {
 	return display, connector{edid: bytes.Clone(raw[:edidBlockSize]), bus: bus}, true
 }
 
-// resolveUnlinked finds the bus of every connector that has a good EDID and no
-// ddc link, by asking ddcutil which bus carries that exact EDID. It runs only
-// when such a connector exists and preflight has accepted ddcutil, so a system
-// whose connectors all have their link never pays for it. A connector it cannot
-// place stays as it was: unwritable, with status no-ddc-channel.
+// resolveUnlinked asks ddcutil which bus carries a connector's exact EDID when
+// sysfs does not provide an unambiguous bus. A connector it cannot place stays
+// unwritable, with status no-ddc-channel.
 func (b *Backend) resolveUnlinked(
 	ctx context.Context,
 	displays []backend.Display,
@@ -233,8 +232,39 @@ func (b *Backend) placeBus(blocks []detectedBus, block []byte, name string) (str
 	return bus, true
 }
 
-// readBus follows a connector's ddc link to the I2C bus behind it.
+// readBus prefers a connector's own I2C adapter. On amdgpu DisplayPort the
+// ddc link can point to the GPU's hardware I2C bus, while DDC travels through
+// the AUX adapter registered directly under the connector.
 func readBus(directory string) (string, error) {
+	entries, err := os.ReadDir(directory)
+	if err != nil {
+		return "", refusal.New(
+			refusal.TargetNotReady,
+			"Cannot list connector adapters: "+err.Error(),
+		)
+	}
+
+	var child string
+
+	for _, entry := range entries {
+		if !entry.IsDir() || !busPattern.MatchString(entry.Name()) {
+			continue
+		}
+
+		if child != "" {
+			return "", refusal.New(
+				refusal.TargetNotReady,
+				"The connector has multiple I2C adapters.",
+			)
+		}
+
+		child = entry.Name()
+	}
+
+	if child != "" {
+		return child, nil
+	}
+
 	target, err := os.Readlink(filepath.Join(directory, "ddc"))
 	if err != nil {
 		return "", refusal.New(refusal.TargetNotReady, "No ddc link: "+err.Error())
@@ -330,7 +360,7 @@ func (b *Backend) reverify(ctx context.Context, display *backend.Display, known 
 }
 
 // currentBus is the bus a connector is on now, found the way Enumerate found it:
-// through the ddc link, or through ddcutil for a connector that has none.
+// through sysfs, or through ddcutil when sysfs did not identify the bus.
 func (b *Backend) currentBus(
 	ctx context.Context,
 	directory, name string,

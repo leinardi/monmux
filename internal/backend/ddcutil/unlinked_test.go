@@ -193,6 +193,40 @@ func TestAConnectorWithoutADDCLinkIsPlacedByItsEDID(t *testing.T) {
 	}
 }
 
+// A connector with more than one I2C adapter of its own names no single bus in
+// sysfs, so it is placed by its EDID through ddcutil, never by its ddc link.
+func TestAmbiguousConnectorLocalBusesArePlacedByDetect(t *testing.T) {
+	t.Parallel()
+
+	world := newUnlinkedWorld(t, nvidiaDevice, nvidiaCapture(t))
+	connectorDir := filepath.Join(world.root, nvidiaDevice, "drm", "card2", nvidiaConnect)
+	mkdir(t, filepath.Join(connectorDir, "i2c-3"))
+	mkdir(t, filepath.Join(connectorDir, "i2c-4"))
+
+	display := world.enumerate(t)[0]
+	if !display.Writable || display.Status != backend.StatusOK {
+		t.Fatalf("the display is writable %t with status %q", display.Writable, display.Status)
+	}
+
+	err := world.backend.Ready(t.Context(), display)
+	if err != nil {
+		t.Fatalf("Ready() refused: %v", err)
+	}
+
+	checks := world.backend.Doctor(t.Context())
+	found := false
+
+	for _, check := range checks {
+		if check.Detail == detectedDetail {
+			found = true
+		}
+	}
+
+	if !found {
+		t.Errorf("doctor = %+v, want the bus found by ddcutil detect", checks)
+	}
+}
+
 // doctor says where the bus came from, because that is the first thing to know
 // if a switch then misbehaves.
 func TestDoctorSaysTheBusCameFromDDCUtil(t *testing.T) {
