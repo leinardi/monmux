@@ -195,6 +195,7 @@ column lists what an entry *records*, not what it enables, which is the point: a
 | LG 32BL95U-W | none | `dp` | `0xD0` | `lg-alt-input` | no | documented | Documented by LG for the exact 32BL95U-W: DisplayPort is 0xD0 over the LG side channel (source address 0x50, VCP 0xF4); no field report; the service manual's Screen adjust command table, row 13, maps Input Select, command F4, to this value; not verified here: <https://research.encompass.com/ZEN/sm/32BL95UW.pdf> |
 | LG 32BL95U-W | none | `hdmi1` | `0x90` | `lg-alt-input` | no | documented | Documented by LG for the exact 32BL95U-W: HDMI 1 is 0x90 over the LG side channel (source address 0x50, VCP 0xF4); no field report; the service manual's Screen adjust command table, row 13, maps Input Select, command F4, to this value; not verified here: <https://research.encompass.com/ZEN/sm/32BL95UW.pdf> |
 | LG 32BL95U-W | none | `thunderbolt` | `0xD2` | `lg-alt-input` | no | documented | Documented by LG for the exact 32BL95U-W: Thunderbolt is 0xD2 over the LG side channel (source address 0x50, VCP 0xF4); no field report; the service manual's Screen adjust command table, row 13, maps Input Select, command F4, to this value; not verified here: <https://research.encompass.com/ZEN/sm/32BL95UW.pdf> |
+| LG 32GN650-B | none | `hdmi1` | `0x90` | `lg-alt-input` | no | verified | Direct test on the unit, 2026-12-02, Linux (ddcutil 3.0.2, amdgpu), firmware 3.4: switched from DisplayPort to HDMI 1 and saw the HDMI 1 picture |
 | LG 32GP750-B | none | `dp` | `0xD0` | `lg-alt-input` | no | reported | Reported working on the exact 32GP750-B by chris-pcguy (ddcutil): switching to DisplayPort with 0xD0 over the LG side channel (source address 0x50, VCP 0xF4) succeeded; not verified here: <https://github.com/rockowitz/ddcutil/wiki/Switching-input-source-on-LG-monitors> |
 | LG 32GP750-B | none | `hdmi1` | `0x90` | `lg-alt-input` | no | reported | Reported working on the exact 32GP750-B by chris-pcguy (ddcutil): switching to HDMI 1 with 0x90 over the LG side channel (source address 0x50, VCP 0xF4) succeeded; not verified here: <https://github.com/rockowitz/ddcutil/wiki/Switching-input-source-on-LG-monitors> |
 | LG 32GP750-B | none | `hdmi2` | `0x91` | `lg-alt-input` | no | reported | Reported working on the exact 32GP750-B by chris-pcguy (ddcutil): switching to HDMI 2 with 0x91 over the LG side channel (source address 0x50, VCP 0xF4) succeeded; not verified here: <https://github.com/rockowitz/ddcutil/wiki/Switching-input-source-on-LG-monitors> |
@@ -653,6 +654,17 @@ Sources:
 - <https://research.encompass.com/ZEN/sm/32BL95UW.pdf>
 - <https://www.lg.com/us/support/product/lg-32BL95U-W>
 - <https://github.com/rockowitz/ddcutil/issues/100#issuecomment-1435477786>
+
+### LG 32GN650-B
+
+- The tested unit's rear label says 32GN650-B. Over DisplayPort it reports `GSM/0x7766` and `LG ULTRAGEAR`. A Linux kernel patch also identifies a 32GN600 as `GSM/0x7766`, so this entry does not use the shared product code for automatic matching.
+- `getvcp 60` read DisplayPort-1, but `setvcp 60 x11` did not switch inputs. HDMI 2 and switching back to DisplayPort were not tested.
+
+Sources:
+
+- Direct observation on the tested unit: rear label, DisplayPort EDID, and HDMI 1 picture after `ddcutil --bus 7 setvcp xF4 x0090 --i2c-source-addr=x50 --noverify`
+- <https://github.com/rockowitz/ddcutil/wiki/Switching-input-source-on-LG-monitors>
+- <https://lists.openwall.net/linux-kernel/2026/08/24/2232>
 
 ### LG 32GP750-B
 

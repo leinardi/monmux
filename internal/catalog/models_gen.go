@@ -1203,6 +1203,29 @@ var models = []Model{
 		},
 	},
 	{
+		Name:         "32GN650-B",
+		Vendor:       "LG",
+		Identities:   nil,
+		WriteEnabled: false,
+		Inputs: map[Input]inputOp{
+			"hdmi1": {
+				mechanism: MechanismLGAltInput,
+				value:     0x90,
+				grade:     GradeVerified,
+				evidence:  "Direct test on the unit, 2026-12-02, Linux (ddcutil 3.0.2, amdgpu), firmware 3.4: switched from DisplayPort to HDMI 1 and saw the HDMI 1 picture",
+			},
+		},
+		Notes: []string{
+			"The tested unit's rear label says 32GN650-B. Over DisplayPort it reports `GSM/0x7766` and `LG ULTRAGEAR`. A Linux kernel patch also identifies a 32GN600 as `GSM/0x7766`, so this entry does not use the shared product code for automatic matching.",
+			"`getvcp 60` read DisplayPort-1, but `setvcp 60 x11` did not switch inputs. HDMI 2 and switching back to DisplayPort were not tested.",
+		},
+		Sources: []string{
+			"Direct observation on the tested unit: rear label, DisplayPort EDID, and HDMI 1 picture after `ddcutil --bus 7 setvcp xF4 x0090 --i2c-source-addr=x50 --noverify`",
+			"https://github.com/rockowitz/ddcutil/wiki/Switching-input-source-on-LG-monitors",
+			"https://lists.openwall.net/linux-kernel/2026/08/24/2232",
+		},
+	},
+	{
 		Name:         "32GP750-B",
 		Vendor:       "LG",
 		Identities:   nil,

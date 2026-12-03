@@ -1327,6 +1327,26 @@ models:
       - https://research.encompass.com/ZEN/sm/32BL95UW.pdf
       - https://www.lg.com/us/support/product/lg-32BL95U-W
       - https://github.com/rockowitz/ddcutil/issues/100#issuecomment-1435477786
+  - name: 32GN650-B
+    vendor: LG
+    identities: []
+    write_enabled: false
+    inputs:
+      hdmi1:
+        mechanism: lg-alt-input
+        value: 0x90
+        evidence:
+          grade: verified
+          date: "2026-12-02"
+          tool: "Linux (ddcutil 3.0.2, amdgpu), firmware 3.4"
+          note: "switched from DisplayPort to HDMI 1 and saw the HDMI 1 picture"
+    notes:
+      - "The tested unit's rear label says 32GN650-B. Over DisplayPort it reports `GSM/0x7766` and `LG ULTRAGEAR`. A Linux kernel patch also identifies a 32GN600 as `GSM/0x7766`, so this entry does not use the shared product code for automatic matching."
+      - "`getvcp 60` read DisplayPort-1, but `setvcp 60 x11` did not switch inputs. HDMI 2 and switching back to DisplayPort were not tested."
+    sources:
+      - "Direct observation on the tested unit: rear label, DisplayPort EDID, and HDMI 1 picture after `ddcutil --bus 7 setvcp xF4 x0090 --i2c-source-addr=x50 --noverify`"
+      - https://github.com/rockowitz/ddcutil/wiki/Switching-input-source-on-LG-monitors
+      - https://lists.openwall.net/linux-kernel/2026/08/24/2232
   - name: 32GP750-B
     vendor: LG
     identities: []
