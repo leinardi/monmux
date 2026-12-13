@@ -161,9 +161,9 @@ func TestResolveRefusals(t *testing.T) {
 		},
 		"input without evidence": {
 			displays: []backend.Display{supported()},
-			request:  policy.Request{Input: catalog.Input("hdmi1")},
+			request:  policy.Request{Input: catalog.Input("hdmi3")},
 			want:     refusal.InputNotEnabled,
-			detail:   "hdmi1",
+			detail:   "hdmi3",
 		},
 		"input outside the enum": {
 			displays: []backend.Display{supported()},
@@ -317,7 +317,7 @@ func TestRefusalsRedactSerialsByDefault(t *testing.T) {
 
 	_, err := policy.Resolve(
 		[]backend.Display{supported()},
-		policy.Request{Input: catalog.Input("hdmi1")},
+		policy.Request{Input: catalog.Input("hdmi3")},
 	)
 	if err == nil {
 		t.Fatal("Resolve() allowed an input with no evidence")

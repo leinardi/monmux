@@ -205,7 +205,7 @@ Run these yourself. Do not delegate them.
 2. `monmux info --json` — one display with:
    - `identity.manufacturer` `GSM`, `identity.productCode` `30675` (`0x77D3`)
    - `model` `LG 38WR85QC-W`
-   - `enabledInputs` `["dp", "usb-c"]`
+   - `enabledInputs` `["dp", "hdmi1", "hdmi2", "usb-c"]`
    - `writable` `true`, `status` `ok`
 3. `monmux switch usb-c --dry-run` — nothing is sent, and the `Command:` line reads exactly:
 
@@ -232,8 +232,8 @@ Run this later, from the machine on the other input.
 
 ### Negative cases, on either platform
 
-1. `monmux switch hdmi1` — refused with `input-not-enabled`, exit code `2`, and nothing was written.
-   HDMI was never tested on this unit and must stay refused.
+1. `monmux switch hdmi3` — refused with `input-not-enabled`, exit code `2`, and nothing was written.
+   The model has no third HDMI input, so the catalog records none and it must stay refused.
 2. `monmux switch usb-c --serial NOTMYSERIAL` — refused with `serial-mismatch`, exit code `2`.
 3. `monmux switch usb-c --unsafe-model AOC/Q27P1B --dry-run` — refused with `input-not-enabled`,
    exit code `2`, listing that entry's **recorded** inputs, because it does not record `usb-c`. No

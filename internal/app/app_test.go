@@ -233,7 +233,7 @@ func TestSwitchRefusesWithTheReasonOfTheLayerThatRefused(t *testing.T) {
 		},
 		"the input was never verified on this model": {
 			driver: fake(supported()),
-			req:    policy.Request{Input: catalog.Input("hdmi1")},
+			req:    policy.Request{Input: catalog.Input("hdmi3")},
 			want:   refusal.InputNotEnabled,
 		},
 		"the target cannot be reached": {
