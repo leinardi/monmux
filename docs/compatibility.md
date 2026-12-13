@@ -100,6 +100,8 @@ column lists what an entry *records*, not what it enables, which is the point: a
 | Model | Identities | Input | Value | Mechanism | Enabled | Grade | Evidence |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | LG 38WR85QC-W | GSM/0x77D3, GSM/0x77D4 | `dp` | `0xD0` | `lg-alt-input` | yes | verified | Direct test on the unit, 2026-09-07, Linux (ddcutil) and macOS (m1ddc): switched from USB-C to DisplayPort |
+| LG 38WR85QC-W | GSM/0x77D3, GSM/0x77D4 | `hdmi1` | `0x90` | `lg-alt-input` | yes | verified | Direct test on the unit, 2026-12-13, Linux (ddcutil 2.2.5, Ubuntu 26.04.1): switched from DisplayPort to HDMI 1 and back |
+| LG 38WR85QC-W | GSM/0x77D3, GSM/0x77D4 | `hdmi2` | `0x91` | `lg-alt-input` | yes | verified | Direct test on the unit, 2026-12-13, Linux (ddcutil 2.2.5, Ubuntu 26.04.1): switched from DisplayPort to HDMI 2 and back, and from HDMI 1 straight to HDMI 2 |
 | LG 38WR85QC-W | GSM/0x77D3, GSM/0x77D4 | `usb-c` | `0xD1` | `lg-alt-input` | yes | verified | Direct test on the unit, 2026-09-07, Linux (ddcutil) and macOS (m1ddc): switched from DisplayPort to USB-C |
 | Samsung G95NC | SAM/0x7476, SAM/0x73D0, SAM/0x747A, SAM/0x747D, SAM/0x73D3, SAM/0x741E | `dp` | `0x0F` | `vcp-input-source` | yes | verified | Direct test on the unit, 2026-10-21, macOS (monmux 0.6.2 and 0.7.0 with m1ddc 1.2.0), firmware M-C9557GGPA-1009.2: switched from HDMI 2 to DisplayPort under --unsafe-model on 0.6.2 and again on 0.7.0, reported by ema987 in monmux issue 80; on 0.8.0 also identified, without --unsafe-model |
 | Samsung G95NC | SAM/0x7476, SAM/0x73D0, SAM/0x747A, SAM/0x747D, SAM/0x73D3, SAM/0x741E | `hdmi1` | `0x11` | `vcp-input-source` | yes | verified | Direct test on the unit, 2026-10-21, macOS (monmux 0.7.0 with m1ddc 1.2.0), firmware M-C9557GGPA-1009.2: switched from DisplayPort to HDMI 1 under --unsafe-model, reported by ema987 in monmux issue 80; on 0.8.0 also with Picture-by-Picture and Picture-in-Picture on, over both cables |
@@ -294,13 +296,17 @@ column lists what an entry *records*, not what it enables, which is the point: a
 
 ### LG 38WR85QC-W
 
-- Two identities, because the same physical unit reports `GSM/0x77D3` while displaying DisplayPort and `GSM/0x77D4` while displaying USB-C. Both were observed directly; the model string is `LG ULTRAWIDE`, which is not used for matching.
-- `hdmi1` and `hdmi2` are deliberately absent rather than disabled. The values were never tested on this unit, and another LG model using them is not evidence for this one. Asking for them is refused with `input-not-enabled`. Several sources say the HDMI inputs of a 38WR85QC-W respond to `0x90` and `0x91`; because this model is write-enabled, recording them would enable a write, so they stay out until somebody runs them on this unit by hand, the way [testing.md](testing.md) describes.
+- Two identities, because the same physical unit reports `GSM/0x77D3` while displaying DisplayPort and `GSM/0x77D4` while displaying USB-C. Both were observed directly; the model string is `LG ULTRAWIDE`, which is not used for matching. While the monitor shows HDMI 1 or HDMI 2, the DisplayPort side still reports `GSM/0x77D3`, so a switch back to `dp` from that side is identified.
+- DemenkovK confirmed HDMI 1 with `0x90` and USB-C with `0xD1` on a 38WR85QC-W, with a computer on each input, writing the same bytes to the I2C bus from Windows (Intel IGCL and NVIDIA NVAPI) rather than through ddcutil. The command also works while the monitor shows the other input. jrowny had earlier reported `0x90` and `0x91` as responding without a source attached.
+- The standard Input Source feature (VCP `0x60`) answers reads but ignores writes, and its value does not follow the input, which is why this model uses the LG side channel.
+- With picture-by-picture on, the monitor presents an EDID with another preferred timing but the same manufacturer, product code and serial number, so the identity monmux matches on does not change. The PBP layout (VCP `0xD7`) and the built-in KVM's USB upstream port (VCP `0x55`, which flips on any write) are out of scope: monmux switches video inputs only.
 
 Sources:
 
 - Direct observation on the tested unit: EDID GSM/0x77D3 (DisplayPort) and GSM/0x77D4 (USB-C), model string LG ULTRAWIDE
 - <https://github.com/rockowitz/ddcutil/wiki/Switching-input-source-on-LG-monitors>
+- <https://github.com/rockowitz/ddcutil/discussions/331#discussioncomment-9316098>
+- <https://github.com/rockowitz/ddcutil/discussions/331#discussioncomment-20363474>
 
 ### Samsung G95NC
 

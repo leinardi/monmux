@@ -126,7 +126,7 @@ monitor.
   "refusal": {
     "reason": "input-not-enabled",
     "explanation": "The requested input is not enabled for this model.",
-    "detail": "Requested hdmi9 on LG 38WR85QC-W; enabled inputs: dp, usb-c.",
+    "detail": "Requested hdmi9 on LG 38WR85QC-W; enabled inputs: dp, hdmi1, hdmi2, usb-c.",
     "detected": [
       {
         "manufacturer": "GSM",
@@ -183,7 +183,7 @@ It writes nothing.
       },
       "match": "exact",
       "model": "LG 38WR85QC-W",
-      "enabledInputs": ["dp", "usb-c"]
+      "enabledInputs": ["dp", "hdmi1", "hdmi2", "usb-c"]
     }
   ],
   "checks": [{ "name": "ddcutil binary", "ok": true, "detail": "/usr/bin/ddcutil" }]

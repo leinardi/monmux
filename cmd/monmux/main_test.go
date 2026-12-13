@@ -190,6 +190,8 @@ func TestInfoJSONIsRedactedByDefault(t *testing.T) {
       "model": "LG 38WR85QC-W",
       "enabledInputs": [
         "dp",
+        "hdmi1",
+        "hdmi2",
         "usb-c"
       ]
     },
@@ -272,7 +274,7 @@ Display card1-DP-1
   Serial:  ` + refusal.RedactionMask + `
   Status:  ok (writable)
   Model:   LG 38WR85QC-W
-  Inputs:  dp, usb-c
+  Inputs:  dp, hdmi1, hdmi2, usb-c
 
 Display card1-HDMI-A-1
   Handle:  card1-HDMI-A-1
@@ -485,7 +487,7 @@ func TestAnUnknownInputStartsNothing(t *testing.T) {
 func TestAParseableInputTheModelDoesNotEnableIsRefused(t *testing.T) {
 	t.Parallel()
 
-	for _, name := range []string{"hdmi", "hdmi1", "hdmi3"} {
+	for _, name := range []string{"hdmi", "hdmi3", "dp2"} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 

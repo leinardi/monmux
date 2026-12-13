@@ -107,12 +107,32 @@ models:
           tool: "Linux (ddcutil) and macOS (m1ddc)"
           date: "2026-09-07"
           note: "switched from DisplayPort to USB-C"
+      hdmi1:
+        mechanism: lg-alt-input
+        value: 0x90
+        evidence:
+          grade: verified
+          tool: "Linux (ddcutil 2.2.5, Ubuntu 26.04.1)"
+          date: "2026-12-13"
+          note: "switched from DisplayPort to HDMI 1 and back"
+      hdmi2:
+        mechanism: lg-alt-input
+        value: 0x91
+        evidence:
+          grade: verified
+          tool: "Linux (ddcutil 2.2.5, Ubuntu 26.04.1)"
+          date: "2026-12-13"
+          note: "switched from DisplayPort to HDMI 2 and back, and from HDMI 1 straight to HDMI 2"
     notes:
-      - "Two identities, because the same physical unit reports `GSM/0x77D3` while displaying DisplayPort and `GSM/0x77D4` while displaying USB-C. Both were observed directly; the model string is `LG ULTRAWIDE`, which is not used for matching."
-      - "`hdmi1` and `hdmi2` are deliberately absent rather than disabled. The values were never tested on this unit, and another LG model using them is not evidence for this one. Asking for them is refused with `input-not-enabled`. Several sources say the HDMI inputs of a 38WR85QC-W respond to `0x90` and `0x91`; because this model is write-enabled, recording them would enable a write, so they stay out until somebody runs them on this unit by hand, the way [testing.md](testing.md) describes."
+      - "Two identities, because the same physical unit reports `GSM/0x77D3` while displaying DisplayPort and `GSM/0x77D4` while displaying USB-C. Both were observed directly; the model string is `LG ULTRAWIDE`, which is not used for matching. While the monitor shows HDMI 1 or HDMI 2, the DisplayPort side still reports `GSM/0x77D3`, so a switch back to `dp` from that side is identified."
+      - "DemenkovK confirmed HDMI 1 with `0x90` and USB-C with `0xD1` on a 38WR85QC-W, with a computer on each input, writing the same bytes to the I2C bus from Windows (Intel IGCL and NVIDIA NVAPI) rather than through ddcutil. The command also works while the monitor shows the other input. jrowny had earlier reported `0x90` and `0x91` as responding without a source attached."
+      - "The standard Input Source feature (VCP `0x60`) answers reads but ignores writes, and its value does not follow the input, which is why this model uses the LG side channel."
+      - "With picture-by-picture on, the monitor presents an EDID with another preferred timing but the same manufacturer, product code and serial number, so the identity monmux matches on does not change. The PBP layout (VCP `0xD7`) and the built-in KVM's USB upstream port (VCP `0x55`, which flips on any write) are out of scope: monmux switches video inputs only."
     sources:
       - "Direct observation on the tested unit: EDID GSM/0x77D3 (DisplayPort) and GSM/0x77D4 (USB-C), model string LG ULTRAWIDE"
       - https://github.com/rockowitz/ddcutil/wiki/Switching-input-source-on-LG-monitors
+      - https://github.com/rockowitz/ddcutil/discussions/331#discussioncomment-9316098
+      - https://github.com/rockowitz/ddcutil/discussions/331#discussioncomment-20363474
 
   # --------------------------------------------------------------------------
   # Samsung

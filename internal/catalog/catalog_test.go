@@ -405,27 +405,30 @@ func TestReturnedModelsCannotMutateTheCatalog(t *testing.T) {
 
 	handedOut := catalog.Models()
 
-	var enabled, disabled *catalog.Model
+	var enabled *catalog.Model
 
 	// The entry mutated is the one the tested identity matches, so that what is
 	// checked afterwards is the entry the mutation tried to change.
 	for index := range handedOut {
-		switch {
-		case handedOut[index].Matches(tested):
+		if handedOut[index].Matches(tested) {
 			enabled = &handedOut[index]
-		case !handedOut[index].WriteEnabled:
-			disabled = &handedOut[index]
 		}
 	}
 
-	if enabled == nil || disabled == nil {
-		t.Fatal("the catalog no longer has both a write-enabled and a disabled entry")
+	if enabled == nil {
+		t.Fatal("no handed-out entry matches the tested identity")
 	}
 
-	// Repoint an identity, graft an unverified input from the disabled entry
-	// onto the write-enabled one, drop a verified input, and rewrite a source.
+	// The grafted input is one the write-enabled entry does not record, so the
+	// check below cannot pass on a value the entry already had.
+	graft := graftUnverifiedInput(handedOut, enabled)
+	if graft == "" {
+		t.Fatal("no disabled entry records an input the write-enabled one lacks")
+	}
+
+	// Repoint an identity, drop a verified input, and rewrite a source; the
+	// unverified input was grafted above.
 	enabled.Identities[0].ProductCode = 0x1234
-	enabled.Inputs[catalog.Input("hdmi1")] = disabled.Inputs[catalog.Input("hdmi1")]
 	delete(enabled.Inputs, catalog.Input("dp"))
 	enabled.Sources[0] = "invented"
 	enabled.Notes[0] = "invented"
@@ -435,9 +438,9 @@ func TestReturnedModelsCannotMutateTheCatalog(t *testing.T) {
 		t.Fatalf("after mutation, GSM/0x77D3 match = %s, want exact", result)
 	}
 
-	_, hdmiEnabled := after.Operation(catalog.Input("hdmi1"))
-	if hdmiEnabled {
-		t.Error("an unverified HDMI value was grafted onto the write-enabled model")
+	_, graftEnabled := after.Operation(graft)
+	if graftEnabled {
+		t.Errorf("an unverified %s value was grafted onto the write-enabled model", graft)
 	}
 
 	op, dpEnabled := after.Operation(catalog.Input("dp"))
@@ -462,9 +465,31 @@ func TestReturnedModelsCannotMutateTheCatalog(t *testing.T) {
 	}
 }
 
+// graftUnverifiedInput copies onto target one input that a disabled entry
+// records and target does not, and returns its name, or "" when no disabled
+// entry has one.
+func graftUnverifiedInput(models []catalog.Model, target *catalog.Model) catalog.Input {
+	for index := range models {
+		if models[index].WriteEnabled {
+			continue
+		}
+
+		for input, entry := range models[index].Inputs {
+			_, recorded := target.Inputs[input]
+			if !recorded {
+				target.Inputs[input] = entry
+
+				return input
+			}
+		}
+	}
+
+	return ""
+}
+
 // --- the tested unit: the values here are what actually reaches the monitor ---
 
-func TestTestedModelIsWriteEnabledForItsTwoVerifiedInputs(t *testing.T) {
+func TestTestedModelIsWriteEnabledForItsVerifiedInputs(t *testing.T) {
 	t.Parallel()
 
 	model, result := catalog.Match(edid.Identity{Manufacturer: "GSM", ProductCode: 0x77D3})
@@ -476,7 +501,12 @@ func TestTestedModelIsWriteEnabledForItsTwoVerifiedInputs(t *testing.T) {
 		t.Fatalf("matched %s, want LG 38WR85QC-W", model.FullName())
 	}
 
-	want := map[catalog.Input]uint16{catalog.Input("dp"): 0xD0, catalog.Input("usb-c"): 0xD1}
+	want := map[catalog.Input]uint16{
+		catalog.Input("dp"):    0xD0,
+		catalog.Input("usb-c"): 0xD1,
+		catalog.Input("hdmi1"): 0x90,
+		catalog.Input("hdmi2"): 0x91,
+	}
 
 	for input, value := range want {
 		op, ok := model.Operation(input)
@@ -516,23 +546,6 @@ func TestBothIdentitiesOfTheTestedModelMatchIt(t *testing.T) {
 
 		if model.Name != "38WR85QC-W" {
 			t.Errorf("GSM/0x%04X matched %s, want 38WR85QC-W", code, model.FullName())
-		}
-	}
-}
-
-func TestUntestedInputsAreNotEnabled(t *testing.T) {
-	t.Parallel()
-
-	model, _ := catalog.Match(edid.Identity{Manufacturer: "GSM", ProductCode: 0x77D3})
-
-	for _, input := range []catalog.Input{catalog.Input("hdmi1"), catalog.Input("hdmi2")} {
-		_, ok := model.Operation(input)
-		if ok {
-			t.Errorf(
-				"%s is enabled for %s, which was never tested on this unit",
-				model.FullName(),
-				input,
-			)
 		}
 	}
 }

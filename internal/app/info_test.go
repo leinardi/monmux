@@ -59,7 +59,12 @@ func TestInfoReportsEveryDisplay(t *testing.T) {
 		t.Errorf("the supported display was not identified: %+v", identified)
 	}
 
-	want := []catalog.Input{catalog.Input("dp"), catalog.Input("usb-c")}
+	want := []catalog.Input{
+		catalog.Input("dp"),
+		catalog.Input("hdmi1"),
+		catalog.Input("hdmi2"),
+		catalog.Input("usb-c"),
+	}
 	if !slices.Equal(identified.EnabledInputs, want) {
 		t.Errorf("enabled inputs = %v, want %v", identified.EnabledInputs, want)
 	}

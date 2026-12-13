@@ -21,12 +21,12 @@ monitor models are verified so far.
 
 ## Supported monitors
 
-Two models are verified on hardware: the LG 38WR85QC-W, on `dp` and `usb-c`, and the Samsung G95NC,
-on `dp`, `hdmi1`, `hdmi2` and `hdmi3`. Another 69 models from twelve vendors are recorded from
-public reports, every one of them disabled and without an EDID fingerprint, so monmux can never
-match them, and will not write to them unless you take the identification off yourself with
-[`--unsafe-model`](#the---unsafe-model-override). They are written down for the contributor who owns
-one — enabling a row means testing it on a real unit and recording the evidence, see
+Two models are verified on hardware: the LG 38WR85QC-W, on `dp`, `usb-c`, `hdmi1` and `hdmi2`, and
+the Samsung G95NC, on `dp`, `hdmi1`, `hdmi2` and `hdmi3`. Another 69 models from twelve vendors are
+recorded from public reports, every one of them disabled and without an EDID fingerprint, so monmux
+can never match them, and will not write to them unless you take the identification off yourself
+with [`--unsafe-model`](#the---unsafe-model-override). They are written down for the contributor who
+owns one — enabling a row means testing it on a real unit and recording the evidence, see
 [docs/adding-a-monitor.md](docs/adding-a-monitor.md). The full list, with the evidence and the
 conflicts behind every value, is in [docs/compatibility.md](docs/compatibility.md).
 
