@@ -192,12 +192,18 @@ fn dumped_edids(contents: &str) -> Vec<(usize, Option<Vec<u8>>)> {
         let Some((start, block)) = current.as_mut() else {
             continue;
         };
+        let short = bytes.len() < 16;
         if offset != block.len() {
             found.push((*start, None));
             current = None;
             continue;
         }
         block.extend(bytes);
+        if short && block.len() < EDID_BLOCK {
+            found.push((*start, None));
+            current = None;
+            continue;
+        }
         if block.len() >= EDID_BLOCK {
             block.truncate(EDID_BLOCK);
             if let Some((start, block)) = current.take() {
@@ -211,20 +217,21 @@ fn dumped_edids(contents: &str) -> Vec<(usize, Option<Vec<u8>>)> {
     found
 }
 
-/// One row of a hex dump: its offset and its sixteen bytes. `None` for any other line, the dump's
-/// column header (`+0  +4 ...`) included.
+/// One row of a hex dump: its offset and its bytes, at most sixteen; fewer when the dump was cut
+/// short inside the row. `None` for any other line, the dump's column header (`+0  +4 ...`)
+/// included: its tokens carry a sign, and a byte is two hex digits and nothing else.
 fn dump_row(line: &str) -> Option<(usize, Vec<u8>)> {
     let mut tokens = line.split_whitespace();
     let offset = usize::from_str_radix(tokens.next()?.strip_prefix('+')?, 16).ok()?;
     let bytes = tokens
         .take(16)
-        .map(|token| {
-            (token.len() == 2)
+        .map_while(|token| {
+            (token.len() == 2 && token.chars().all(|digit| digit.is_ascii_hexdigit()))
                 .then(|| u8::from_str_radix(token, 16).ok())
                 .flatten()
         })
-        .collect::<Option<Vec<u8>>>()?;
-    (bytes.len() == 16).then_some((offset, bytes))
+        .collect::<Vec<u8>>();
+    (!bytes.is_empty()).then_some((offset, bytes))
 }
 
 /// The EDID blocks written as one unbroken hex string (ddcutil's `--edid` argument), found by their
@@ -406,6 +413,9 @@ fn the_scan_decodes_the_edids_of_a_text_capture() {
         dump(&other),
         format!("--edid {} setvcp 0x60 0x12\n", super::hex(&other)),
         dump(&synthetic[..96]),
+        dump(&synthetic[..15]),
+        dump(&synthetic[..16]),
+        dump(&synthetic[..120]),
         format!("--edid {}\n", &super::hex(synthetic)[..200]),
     ] {
         assert!(!text_problems(fixture, &contents).is_empty(), "{contents}");
