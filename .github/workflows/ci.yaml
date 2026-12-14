@@ -127,6 +127,9 @@ jobs:
       - name: Test check-license-headers.sh
         run: bash scripts/check-license-headers.test.sh
 
+      - name: Test previous-catalog.sh
+        run: bash scripts/previous-catalog.test.sh
+
   # Defined in go-test.yaml so go-cache-warmup.yaml runs the identical jobs on main and saves the
   # cache every other run restores. Linux and macOS, because a backend's build-tagged tests only
   # ever compile on their own OS.
