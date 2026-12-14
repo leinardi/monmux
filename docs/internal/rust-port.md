@@ -327,6 +327,13 @@ Not yet done: the macOS binary's reproducibility is shown only by the rehearsal 
 differs is refused, never published), and a darwin option for make-common's `rust-release.mk` is to
 be proposed upstream after the rehearsals.
 
+Instead of fork rehearsals, `rust` is merged into `main` before the cutover so the release can be
+dry-run there. Until the cutover, the guard job's "Refuse a real release until the cutover" step
+fails every run that is not a dry run while `go.mod` exists, so neither a dispatch nor a Dependabot
+push can ship the Rust binary as a 0.x patch. The cutover deletes `go.mod`, which lifts it; remove
+the step in the same commit. The interrupted-publish recovery paths are therefore first exercised,
+if ever, by the real v1.0.0 release.
+
 ## Test mapping
 
 Each ported Rust test names the Go test it replaces in a doc comment (`/// Go: \`TestX\``), and
