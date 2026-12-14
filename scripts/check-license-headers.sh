@@ -21,7 +21,7 @@
 # file whose first lines do not carry that notice, so a header copied from a project under another
 # licence is caught as surely as a missing one.
 #
-# Governed: Go and shell sources, the Makefile and the repo-local .mk fragments. The generated
+# Governed: Go, Rust and shell sources, the Makefile and the repo-local .mk fragments. The generated
 # internal/catalog/models_gen.go is governed too: its generator writes the header, and
 # TestGeneratedCatalogMatchesTheYAML holds the committed file to the generator's output. Exempt:
 # the make-common files the bootstrap fetches (upstream, MIT, named in the Makefile's
@@ -76,7 +76,7 @@ is_governed() {
 	base="${path##*/}"
 
 	case "${path}" in
-	*.go | *.sh | .mk/*.mk)
+	*.go | *.rs | *.sh | .mk/*.mk)
 		return 0
 		;;
 	esac
@@ -145,7 +145,7 @@ done < <(git ls-files -z)
 if [[ ${#missing[@]} -gt 0 ]]; then
 	echo "These files lack the monmux Apache-2.0 header:" >&2
 	printf '  %s\n' "${missing[@]}" >&2
-	echo "Copy the header from any Go or shell file (IntelliJ: the Apache-2.0 copyright profile)." >&2
+	echo "Copy the header from any Go, Rust or shell file (IntelliJ: the Apache-2.0 copyright profile)." >&2
 	exit 1
 fi
 

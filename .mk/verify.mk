@@ -35,7 +35,17 @@ verify-go: go-build go-test go-vet go-vet-cross go-lint go-lint-cross ## Verify 
 verify-scripts: ## Run the shell tests of the hook scripts (scratch repositories only)
 	bash scripts/check-license-headers.test.sh
 
+# verify-rust comes from make-common's rust.mk: build, fmt, clippy, tests (the meta crate's
+# included) and docs, workspace-wide. Until the cutover the Go and the Rust implementations live side
+# by side, and a change has to keep both green (docs/internal/rust-port.md).
+#
+# MONMUX_NO_EXEC=1 for everything verify runs: the belt over the guard built into the runner, so
+# even a test that slipped past the guard's other layers cannot start ddcutil or m1ddc
+# (docs/internal/rust-port.md, "The no-exec guard"). cargo-deny and cargo-machete are not here: deny
+# needs the network for its advisory database, and both run as pre-commit hooks and in CI
+# (rust-linux and pre-commit-all).
 .PHONY: verify
-verify: verify-go verify-scripts ## Verify everything (verify-go and verify-scripts)
+verify: ## Verify everything (verify-go, verify-rust and verify-scripts)
+	env MONMUX_NO_EXEC=1 $(MAKE) verify-go verify-rust verify-scripts
 
 endif  # MK_LOCAL_VERIFY_INCLUDED
