@@ -17,6 +17,7 @@
 package backend_test
 
 import (
+	"encoding/json"
 	"fmt"
 	"io/fs"
 	"os"
@@ -129,6 +130,12 @@ func TestFixturesCarryOnlySyntheticSerials(t *testing.T) {
 			continue
 		}
 
+		if strings.HasSuffix(path, ".json") {
+			checkJSON(t, path, contents)
+
+			continue
+		}
+
 		checkText(t, path, string(contents))
 	}
 }
@@ -200,6 +207,65 @@ func checkText(t *testing.T, path, contents string) {
 		}
 
 		t.Errorf("%s reports the serial %q, which is not one of the synthetic values", path, value)
+	}
+}
+
+// checkJSON reads a JSON golden of the Rust port (tests/testdata/json/) as a
+// document: every UUID must be the synthetic one, and every field whose name
+// says "serial" must carry a synthetic value. Its prose comes from the catalog,
+// not from a capture, so it is not read line by line.
+func checkJSON(t *testing.T, path string, contents []byte) {
+	t.Helper()
+
+	for _, uuid := range uuidLike.FindAll(contents, -1) {
+		if !allowedUUID.Match(uuid) {
+			t.Errorf("%s carries the UUID %s, which is not the synthetic one", path, uuid)
+		}
+	}
+
+	var document any
+
+	err := json.Unmarshal(contents, &document)
+	if err != nil {
+		t.Errorf("%s is not JSON: %v", path, err)
+
+		return
+	}
+
+	checkSerialFields(t, path, document)
+}
+
+// checkSerialFields walks a decoded document: only the two identity fields may
+// name a serial, each with its synthetic value.
+func checkSerialFields(t *testing.T, path string, value any) {
+	t.Helper()
+
+	switch typed := value.(type) {
+	case map[string]any:
+		for name, field := range typed {
+			if !serialFieldAllowed(name, field) {
+				t.Errorf("%s reports %s %v, which is not synthetic", path, name, field)
+			}
+
+			checkSerialFields(t, path, field)
+		}
+	case []any:
+		for _, item := range typed {
+			checkSerialFields(t, path, item)
+		}
+	}
+}
+
+// serialFieldAllowed reports whether one field of a JSON golden is a synthetic
+// serial or names none at all.
+func serialFieldAllowed(name string, field any) bool {
+	switch name {
+	case "serialNumber":
+		return field == float64(syntheticSerialNumber)
+	case "serialString":
+		return field == syntheticSerialString
+	default:
+		return !strings.Contains(strings.ToLower(name), "serial")
 	}
 }
 

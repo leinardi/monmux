@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "outcome": "refused",
+  "writeStatus": "none",
+  "backend": "ddcutil",
+  "assumed": false,
+  "refusal": {
+    "reason": "invalid-operation",
+    "explanation": "The requested operation is not one this backend implements.",
+    "detail": "Mechanism lg-alt-input is not implemented by this backend.",
+    "detected": []
+  }
+}

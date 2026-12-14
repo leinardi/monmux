@@ -128,6 +128,14 @@ pub struct Failure {
     pub io_error: Option<String>,
 }
 
+impl Failure {
+    /// How the run ended, as a clause, without the tool's name: `exited with status 3`.
+    #[must_use]
+    pub fn ending(&self) -> String {
+        describe(self.exit, self.io_error.as_deref())
+    }
+}
+
 /// How a started run ended, as a clause: `exited with status 3`.
 fn describe(exit: Option<Exit>, io_error: Option<&str>) -> String {
     let ended = match exit {
@@ -230,6 +238,38 @@ pub trait Backend {
 
     /// What the backend can see, read-only.
     fn doctor(&self) -> Vec<Check>;
+}
+
+/// A shared reference to a backend is the backend: the CLI is handed a boxed one by its caller, who
+/// may keep the backend itself, as the tests keep the fake whose record they then read.
+impl<B: Backend + ?Sized> Backend for &B {
+    fn name(&self) -> &str {
+        (**self).name()
+    }
+
+    fn preflight(&self) -> Result<(), Refusal> {
+        (**self).preflight()
+    }
+
+    fn enumerate(&self) -> Result<Vec<Display>, Refusal> {
+        (**self).enumerate()
+    }
+
+    fn ready(&self, display: &Display) -> Result<(), Refusal> {
+        (**self).ready(display)
+    }
+
+    fn plan(&self, display: &Display, operation: Operation) -> Result<Command, Refusal> {
+        (**self).plan(display, operation)
+    }
+
+    fn execute(&self, display: &Display, operation: Operation) -> Result<(), ExecuteError> {
+        (**self).execute(display, operation)
+    }
+
+    fn doctor(&self) -> Vec<Check> {
+        (**self).doctor()
+    }
 }
 
 /// The check every backend performs before planning or executing: the operation's mechanism must be

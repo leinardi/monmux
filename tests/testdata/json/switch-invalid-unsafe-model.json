@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "outcome": "invalid-request",
+  "writeStatus": "none",
+  "assumed": false,
+  "error": {
+    "kind": "argument",
+    "message": "no catalog entry is named \"Q27P1B\"; did you mean \"AOC/Q27P1B\"? (a name is VENDOR/MODEL, the first two columns of \"monmux catalog list\" joined with a slash)"
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "outcome": "refused",
+  "writeStatus": "none",
+  "backend": "ddcutil",
+  "assumed": false,
+  "refusal": {
+    "reason": "display-not-writable",
+    "explanation": "The display cannot be written to.",
+    "detail": "Display card1-DP-1 is supported but not writable (status: no-ddc-channel).",
+    "detected": [
+      {
+        "manufacturer": "GSM",
+        "productCode": 30676,
+        "modelName": "LG ULTRAWIDE",
+        "redacted": true
+      }
+    ]
+  }
+}

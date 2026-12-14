@@ -1,0 +1,44 @@
+{
+  "schemaVersion": 1,
+  "backend": "ddcutil",
+  "displays": [
+    {
+      "label": "card1-DP-1",
+      "handle": "card1-DP-1",
+      "handlePrivate": false,
+      "writable": true,
+      "status": "ok",
+      "identity": {
+        "manufacturer": "GSM",
+        "productCode": 30676,
+        "modelName": "LG ULTRAWIDE",
+        "redacted": true
+      },
+      "match": "exact",
+      "model": "LG 38WR85QC-W",
+      "enabledInputs": [
+        "dp",
+        "hdmi1",
+        "hdmi2",
+        "usb-c"
+      ]
+    }
+  ],
+  "checks": [
+    {
+      "name": "ddcutil binary",
+      "ok": true,
+      "detail": "/usr/bin/ddcutil"
+    },
+    {
+      "name": "card1-HDMI-A-1",
+      "ok": false,
+      "detail": "no-ddc-channel"
+    }
+  ],
+  "problem": {
+    "reason": "backend-not-ready",
+    "explanation": "The backend tool is not usable.",
+    "detail": "ddcutil was not found on PATH"
+  }
+}

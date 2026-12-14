@@ -18,6 +18,7 @@ repository = "https://github.com/leinardi/monmux"
 # rust-common crates monmux uses and which it deliberately does not.
 [workspace.dependencies]
 config-layer = { git = "https://github.com/leinardi/rust-common", tag = "v4.0.0", version = "4.0" }
+service-kit = { git = "https://github.com/leinardi/rust-common", tag = "v4.0.0", version = "4.0" }
 repo-meta = { git = "https://github.com/leinardi/rust-common", tag = "v4.0.0", version = "4.0" }
 # The members' own crates, and the crates more than one member uses.
 monmux-input = { path = "crates/monmux-input" }
@@ -73,6 +74,23 @@ monmux-input.workspace = true
 config-layer.workspace = true
 # The error types: a refusal, a process that could not start, an EDID that does not parse.
 thiserror.workspace = true
+# The command line: clap's derive API without color or suggestions; `help` and `usage` render the
+# help text, `error-context` gives the parse errors' kind and argument, which monmux rewords
+# itself (docs/internal/rust-port.md, "The JSON 1.0 contract").
+clap = { version = "4.6.10", default-features = false, features = [
+    "std",
+    "derive",
+    "help",
+    "usage",
+    "error-context",
+] }
+# `monmux completions <shell>`.
+clap_complete = "4.6.12"
+# The --json documents.
+serde = { version = "1.0.230", default-features = false, features = ["derive", "std"] }
+serde_json = { version = "1.0.157", default-features = false, features = ["std"] }
+# The build stamps (`buildinfo!`, make-common's RUST_STAMP_PREFIX); no features.
+service-kit.workspace = true
 # The SHA-256 doctor reports for the binary a backend would run, so a bug report names the build.
 sha2 = { version = "0.11.3", default-features = false }
 

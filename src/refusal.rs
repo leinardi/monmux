@@ -33,8 +33,9 @@ const HEADLINE: &str = "Refusing to switch input.";
 /// The last line of every refusal. Its presence is the safety property.
 const FOOTER: &str = "No DDC write was performed.";
 
-/// The closed set of reasons monmux refuses to write.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+/// The closed set of reasons monmux refuses to write. JSON writes it as [`Reason::as_str`] does.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize)]
+#[serde(rename_all = "kebab-case")]
 pub enum Reason {
     /// This operating system has no backend at all.
     BackendUnavailable,

@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "outcome": "refused",
+  "writeStatus": "none",
+  "backend": "ddcutil",
+  "assumed": false,
+  "refusal": {
+    "reason": "target-not-ready",
+    "explanation": "The target display cannot be reached over DDC right now.",
+    "detail": "/dev/i2c-5 cannot be opened for reading and writing.",
+    "detected": [
+      {
+        "manufacturer": "GSM",
+        "productCode": 30676,
+        "modelName": "LG ULTRAWIDE",
+        "redacted": true
+      }
+    ]
+  }
+}

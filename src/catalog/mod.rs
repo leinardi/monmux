@@ -40,8 +40,9 @@ mod models_gen;
 /// How a model's input is switched. A closed enum: a mechanism is added only together with the
 /// first evidenced model that needs it. It is a per-model property and never a fallback: a backend
 /// that does not implement a model's mechanism refuses with invalid-operation rather than trying
-/// another one.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+/// another one. JSON writes it as [`Mechanism::as_str`] does.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize)]
+#[serde(rename_all = "kebab-case")]
 pub enum Mechanism {
     /// The LG side channel documented by ddcutil: a `SetVCP` of the manufacturer-specific VCP code
     /// 0xF4 sent with DDC/CI source address 0x50, with no read-back. The value is model-specific,
@@ -50,6 +51,7 @@ pub enum Mechanism {
     /// The standard Input Source feature, VCP 0x60, sent to the ordinary DDC/CI source address
     /// with no read-back. Standard in name only: the values a model accepts, and whether it
     /// accepts the write at all, are still per-model facts with per-input evidence.
+    #[serde(rename = "vcp-input-source")]
     InputSource,
 }
 
@@ -85,8 +87,9 @@ pub const INPUT_SOURCE_VCP: u8 = 0x60;
 
 /// How strong the evidence for one input is: the rule "monmux only writes what somebody ran on
 /// that unit" is written in it. A write-enabled model carries [`Grade::Verified`] on every input,
-/// and the generator refuses the catalog file otherwise.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+/// and the generator refuses the catalog file otherwise. JSON writes it as [`Grade::as_str`] does.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize)]
+#[serde(rename_all = "kebab-case")]
 pub enum Grade {
     /// A direct test on the unit itself, by this project.
     Verified,

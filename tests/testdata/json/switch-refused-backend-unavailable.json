@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "outcome": "refused",
+  "writeStatus": "none",
+  "assumed": false,
+  "refusal": {
+    "reason": "backend-unavailable",
+    "explanation": "No monitor-control backend is available for this operating system.",
+    "detail": "monmux supports Linux (ddcutil) and macOS (m1ddc); this is freebsd.",
+    "detected": []
+  }
+}

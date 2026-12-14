@@ -66,11 +66,11 @@ fn fixtures_carry_only_synthetic_serials() {
     let mut problems = Vec::new();
     for path in &fixtures {
         let contents = fs::read(path).expect("a readable fixture");
-        if path
-            .extension()
-            .is_some_and(|extension| extension == "edid")
-        {
+        let extension = path.extension().and_then(|extension| extension.to_str());
+        if extension == Some("edid") {
             problems.extend(edid_problems(path, &contents));
+        } else if extension == Some("json") {
+            problems.extend(json_problems(path, &String::from_utf8_lossy(&contents)));
         } else {
             problems.extend(text_problems(path, &String::from_utf8_lossy(&contents)));
         }
@@ -140,6 +140,51 @@ fn text_problems(path: &Path, contents: &str) -> Vec<String> {
     problems
 }
 
+/// The problems of a JSON golden (tests/testdata/json/): every UUID must be the synthetic one, and
+/// every field whose name says "serial" must carry a synthetic value. Its lines are JSON rather
+/// than a tool's capture, so they are read as a document, not line by line.
+fn json_problems(path: &Path, contents: &str) -> Vec<String> {
+    let mut problems: Vec<String> = uuid_like(contents)
+        .into_iter()
+        .filter(|uuid| !allowed_uuid(uuid))
+        .map(|uuid| format!("{} carries the UUID {uuid}", path.display()))
+        .collect();
+    match serde_json::from_str::<serde_json::Value>(contents) {
+        Ok(document) => serial_fields(path, &document, &mut problems),
+        Err(error) => problems.push(format!("{} is not JSON: {error}", path.display())),
+    }
+    problems
+}
+
+/// Every field of `value`, at any depth, whose name contains "serial" in any case: only the two
+/// identity fields may, each with its synthetic value.
+fn serial_fields(path: &Path, value: &serde_json::Value, problems: &mut Vec<String>) {
+    match value {
+        serde_json::Value::Object(fields) => {
+            for (name, field) in fields {
+                let allowed = match name.as_str() {
+                    "serialNumber" => *field == serde_json::json!(SYNTHETIC_SERIAL_NUMBER),
+                    "serialString" => *field == serde_json::json!(SYNTHETIC_SERIAL_STRING),
+                    _ => !name.to_ascii_lowercase().contains("serial"),
+                };
+                if !allowed {
+                    problems.push(format!("{} reports {name} {field}", path.display()));
+                }
+                serial_fields(path, field, problems);
+            }
+        }
+        serde_json::Value::Array(items) => {
+            for item in items {
+                serial_fields(path, item, problems);
+            }
+        }
+        serde_json::Value::Null
+        | serde_json::Value::Bool(_)
+        | serde_json::Value::Number(_)
+        | serde_json::Value::String(_) => {}
+    }
+}
+
 /// The value of a line that reports a serial: the first "serial" in any case, then the text after
 /// the next colon, trimmed. `None` for a line that reports none.
 fn serial_value(line: &str) -> Option<&str> {
@@ -203,4 +248,26 @@ fn the_scan_refuses_a_real_looking_serial_or_uuid() {
     ] {
         assert!(text_problems(fixture, contents).is_empty(), "{contents:?}");
     }
+}
+/// The JSON scan refuses a real-looking serial in either identity field, and any other field that
+/// names a serial.
+#[test]
+fn the_json_scan_refuses_a_real_looking_serial() {
+    let golden = Path::new("document.json");
+    for contents in [
+        r#"{"identity": {"serialNumber": 12345678}}"#,
+        r#"{"identity": {"serialString": "ABC123456"}}"#,
+        r#"{"detected": [{"pinnedSerial": "TESTSERIAL01"}]}"#,
+        r#"{"handle": "12345678-1234-1234-1234-123456789ABC"}"#,
+        "not json",
+    ] {
+        assert!(!json_problems(golden, contents).is_empty(), "{contents:?}");
+    }
+    assert!(
+        json_problems(
+            golden,
+            r#"{"identity": {"serialNumber": 16909060, "serialString": "TESTSERIAL01"}, "handle": "00000000-0000-4000-8000-000000000001"}"#
+        )
+        .is_empty()
+    );
 }

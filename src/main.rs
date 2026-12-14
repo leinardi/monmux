@@ -14,16 +14,13 @@
  * limitations under the License.
  */
 
-//! The monmux binary. Until the Rust port reaches the CLI phase it does nothing and exits 0; the Go
-//! implementation is the one that ships (docs/internal/rust-port.md).
+//! The monmux binary: the production wiring, then [`monmux::cli::run`]. Everything else is the
+//! library.
 
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "the CLI wiring that uses SystemRunner arrives in phase 7"
-    )
-)]
+use std::process::ExitCode;
+
 mod bin_support;
 
-fn main() {}
+fn main() -> ExitCode {
+    ExitCode::from(bin_support::wiring::run(std::env::args_os().skip(1)).code())
+}

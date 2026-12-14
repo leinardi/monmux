@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "outcome": "refused",
+  "writeStatus": "none",
+  "backend": "ddcutil",
+  "assumed": false,
+  "refusal": {
+    "reason": "unsupported-mode",
+    "explanation": "The monitor is recognized, but monmux does not switch it in the state it reports.",
+    "detail": "Picture-by-Picture is on.",
+    "detected": [
+      {
+        "manufacturer": "GSM",
+        "productCode": 30676,
+        "modelName": "LG ULTRAWIDE",
+        "redacted": true
+      }
+    ]
+  }
+}

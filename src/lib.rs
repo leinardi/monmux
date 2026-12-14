@@ -24,8 +24,10 @@
 //! phase by phase (docs/internal/rust-port.md); until the cutover the Go implementation is the one
 //! that ships.
 
+pub mod app;
 pub mod backend;
 pub mod catalog;
+pub mod cli;
 pub mod config;
 pub mod edid;
 pub mod policy;

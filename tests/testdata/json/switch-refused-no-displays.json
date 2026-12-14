@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "outcome": "refused",
+  "writeStatus": "none",
+  "backend": "ddcutil",
+  "assumed": false,
+  "refusal": {
+    "reason": "no-displays",
+    "explanation": "No display was detected.",
+    "detected": []
+  }
+}

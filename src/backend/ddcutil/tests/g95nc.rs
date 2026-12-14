@@ -28,12 +28,12 @@ const MODEL_NAME_TAG: u8 = 0xFC;
 
 /// The Samsung G95NC's product codes, as ema987 captured them: DisplayPort and HDMI in the normal
 /// layout, then with Picture-by-Picture and with Picture-in-Picture on.
-const G95NC_CODES: [u16; 6] = [0x7476, 0x73D0, 0x747A, 0x73D3, 0x747D, 0x741E];
+pub(super) const G95NC_CODES: [u16; 6] = [0x7476, 0x73D0, 0x747A, 0x73D3, 0x747D, 0x741E];
 
 /// The tested LG's EDID rewritten to identify as a Samsung G95NC reporting `product_code`: the
 /// manufacturer, the product code and the model name changed and the checksum recomputed. Nobody
 /// has published a G95NC EDID, and the serials stay the fixture's synthetic ones.
-fn g95nc_edid(product_code: u16) -> Vec<u8> {
+pub(super) fn g95nc_edid(product_code: u16) -> Vec<u8> {
     let mut raw = LG_EDID.to_vec();
     // "SAM" packed as three 5-bit letters.
     raw[8] = 0x4C;

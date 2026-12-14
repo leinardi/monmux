@@ -40,8 +40,9 @@ pub struct Display {
     pub status: Status,
 }
 
-/// Why a display is, or is not, writable.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+/// Why a display is, or is not, writable. JSON writes it as [`Status::as_str`] does.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize)]
+#[serde(rename_all = "kebab-case")]
 pub enum Status {
     /// The display was identified and can be written to.
     Ok,
