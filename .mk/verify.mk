@@ -29,13 +29,18 @@ MK_LOCAL_VERIFY_INCLUDED := 1
 .PHONY: verify-go
 verify-go: go-build go-test go-vet go-vet-cross go-lint go-lint-cross ## Verify the Go code (build, race tests, vet and lint for both OS backends)
 
-# The check-license-headers hook script and the release's previous-catalog.sh are tested by shell
-# tests against scratch repositories, not by Go or Rust tests: neither suite starts a process. They
-# run git and the script under test, and nothing else.
+# The check-license-headers hook script and the release scripts are tested by shell tests against
+# scratch repositories and directories, not by Go or Rust tests: neither suite starts a process.
+# They run git, tar, gzip, jq and the script under test, and nothing else.
 .PHONY: verify-scripts
 verify-scripts: ## Run the shell tests of the hook and release scripts (scratch repositories only)
 	bash scripts/check-license-headers.test.sh
 	bash scripts/previous-catalog.test.sh
+	bash scripts/release-tar.test.sh
+	bash scripts/release-manifest.test.sh
+	bash scripts/release-mode.test.sh
+	bash scripts/release-notes.test.sh
+	bash scripts/render-cask.test.sh
 
 # verify-rust comes from make-common's rust.mk: build, fmt, clippy, tests (the meta crate's
 # included) and docs, workspace-wide. Until the cutover the Go and the Rust implementations live side

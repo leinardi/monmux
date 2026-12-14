@@ -220,8 +220,8 @@ command lines and exit codes.
 ## Phases
 
 Each phase ends green on `make verify` on Linux and on the `rust-macos` CI job. `make verify` runs
-build, fmt, clippy, tests and docs for both languages, plus the shell tests; cargo-deny (it needs the
-network) and cargo-machete run as pre-commit hooks and in CI, not in `make verify`.
+build, fmt, clippy, tests and docs for both languages, plus the shell tests; cargo-deny (it needs
+the network) and cargo-machete run as pre-commit hooks and in CI, not in `make verify`.
 
 | Phase | Content | Mac checkpoint |
 | --- | --- | --- |
@@ -246,6 +246,86 @@ run on the Mac and a self-contained prompt for Claude Code there; the prompt che
 runs the commands, fixes only macOS-specific failures within the stated scope, commits with a
 scoped type that does not release, pushes to the same branch and reports back. The AGENTS.md hard
 rule holds on the Mac too: no `m1ddc ... set ...`, no `monmux switch` without `--dry-run`.
+
+## Release (phase 8)
+
+goreleaser is gone from the release path; `.goreleaser.yaml` and CI's `release-config` job stay
+untouched until the cutover deletes them with the Go code, but nothing runs goreleaser to release.
+[`docs/release.md`](../release.md) is the full description; this records what was decided and what
+deliberately changed.
+
+Decisions:
+
+- **make-common's `rust-release.mk` builds the Linux binaries** (`rust-release-binaries`:
+  cargo-zigbuild, pinned zig, `--remap-path-prefix` for the checkout, cargo home, target directory
+  and `rust-src`), as in gotilert. The Makefile records its pins with `:=`, and
+  `meta/tests/release_pins.rs` holds the `setup-zigbuild` copies in `ci.yaml` and `release.yaml` to
+  them, by reading files: gotilert's equivalent test runs make, which this repository's no-exec
+  rule forbids in `meta/`.
+- **Everything else is repo-local**, in `.mk/release.mk`: `release-darwin-binary` (native, on an
+  Apple-silicon runner, the same RUSTFLAGS and stamps), `release-archives`, `release-packages`
+  (nfpm, pinned by version and digest, `release-nfpm-install`), `release-checksums`,
+  `release-dist` (the three in order), `release-cask`. The non-trivial logic is in scripts with
+  shell tests run by `make verify-scripts` and CI's `scripts` job: `release-tar.sh` (deterministic
+  archives), `release-manifest.sh` (write, verify, compare), `release-mode.sh` (the recovery
+  decision table), `release-notes.sh` (changelog grouping and footer), `render-cask.sh` (the cask,
+  held to a reviewed copy).
+- **Builds run in their own read-only jobs** (`build-linux`, `build-macos`), outside the `release`
+  environment, with no OIDC token and no secret, as gotilert's `build` job; the `release` job only
+  archives, packages, signs and publishes. Every archive, the macOS one included, is made on Linux
+  with GNU tar.
+- **Version resolution moved into the `guard` job**, as in gotilert, so both builds get the version
+  and the commit's stamps before they start. The release notes are written there too and passed on
+  as an artifact.
+- **Provenance and a signed release manifest exist before the tag.** The release job attests the
+  artifacts, writes `release-manifest.json` (version, commit, run, staged artifact, SHA-256 of every
+  archive, package and `checksums.txt`), signs it keyless and stores it, with the provenance bundle,
+  on a draft release, and uploads everything as the workflow artifact `release-<tag>`, all before
+  `git push` of the tag.
+- **Recovery publishes only what the manifest records**: the original staged artifact with its
+  original provenance (reuse), or a rebuild that matches it artifact for artifact, attested afresh
+  by the recovery run (rebuild); without a verified manifest it stops. gotilert's `release-mode`
+  action decides from what is already published, signed and attested; monmux decides from the
+  manifest, because its artifacts are not images and the manifest exists before anything is
+  published.
+- **The audit is `make audit-deps`**, now `cargo deny check advisories` plus govulncheck while Go
+  remains. cargo-deny reads the RustSec database `cargo audit` reads, so `cargo audit` was not
+  added. CI's `govulncheck` job and the Go pre-commit hook run `audit-deps-go` only.
+- **Dependabot**: a `cargo` ecosystem with `fix(deps)`, and `ecosystems: cargo` in the release's
+  `dependabot` job. The `gomod` entry became `chore(deps)`: a Go bump changes no shipped byte now.
+- **CI proves the packaging path**: a `release-dist` job (in `ci-result`'s needs) builds the Linux
+  binaries, archives, packages and checksums with the release's targets and writes and compares a
+  manifest; `rust-macos` builds `release-darwin-binary`. macOS runners get GNU make from Homebrew
+  (`gmake`), since the system make is 3.81.
+- **The publishing targets are variables for rehearsals**: `HOMEBREW_TAP`,
+  `CLOUDSMITH_REPOSITORY` and `CLOUDSMITH_NAMESPACE` default to the real tap and repository when
+  unset, so a fork can rehearse interrupted publishes against a test tap and a test Cloudsmith
+  repository. The signing identity is derived from `github.repository` for the same reason.
+
+Deliberate differences from the goreleaser release:
+
+- **New release assets**: `release-manifest.json`, `release-manifest.json.sigstore.json` and
+  `monmux_<version>.provenance.sigstore.json`. The release notes' footer says how to verify the
+  manifest.
+- **Archive entries are owned by 0/0 with the commit's mtime**, not by the runner's user with the
+  checkout's mtime: goreleaser's archives were reproducible for the binary only. Entry names and
+  order (`LICENSE`, `README.md`, `monmux`) are unchanged.
+- **The rpm's build host is `monmux-release`**, not the runner's hostname, so a rebuild can match.
+- **`checksums.txt` covers the archives and packages, sorted by name**, as before; no bare binary is
+  published, as before.
+- **The cask** names the script that wrote it, puts `postflight_steps` after `binary` (goreleaser's
+  `custom_block` could only go first), and writes `depends_on formula: "m1ddc"` as a plain string.
+  Its URL, SHA-256, quarantine step and m1ddc dependency are unchanged.
+- **The changelog** is written by `scripts/release-notes.sh` with goreleaser's groups, filters and
+  order; lines carry the full SHA, as goreleaser's did.
+- **A dry run builds, packages and signs `checksums.txt` as before, and still attests, stores and
+  tags nothing.**
+- **The first release after the cutover is `v1.0.0` with `v0.10.0` as its catalog baseline**, read
+  through `scripts/previous-catalog.sh` from the old YAML path.
+
+Not yet done: the macOS binary's reproducibility is shown only by the rehearsal (a rebuild that
+differs is refused, never published), and a darwin option for make-common's `rust-release.mk` is to
+be proposed upstream after the rehearsals.
 
 ## Test mapping
 
@@ -792,5 +872,6 @@ files only:
 | `ci_gates` | `ci-result` needs every gate; `pre-commit-all` skips only hooks a needed job runs |
 | `vacuous_flags` | No gate carries a flag that makes it pass on nothing, the Rust flags included |
 | `no_exec` | No test, doctest, bench, example or build script reaches a process; no real runner in the library |
+| `release_pins` | The zig, cargo-zigbuild and `rust-std` pins are one value across the Makefile, both workflows and the toolchain; every `RUST_RELEASE_*` setting is `:=` |
 
 Until the cutover the Go meta-tests under `test/` run beside them over the same files.
