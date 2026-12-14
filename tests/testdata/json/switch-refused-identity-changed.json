@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "outcome": "refused",
+  "writeStatus": "none",
+  "backend": "ddcutil",
+  "assumed": false,
+  "refusal": {
+    "reason": "identity-changed",
+    "explanation": "The display changed between identification and the write.",
+    "detail": "card1-DP-1 now reports another EDID.",
+    "detected": [
+      {
+        "manufacturer": "GSM",
+        "productCode": 30676,
+        "modelName": "LG ULTRAWIDE",
+        "redacted": true
+      }
+    ]
+  }
+}

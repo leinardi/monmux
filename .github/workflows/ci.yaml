@@ -73,6 +73,11 @@ jobs:
             go-test-${{ runner.os }}-${{ runner.arch }}-go${{ steps.setup-go.outputs.go-version }}-
             go-test-${{ runner.os }}-${{ runner.arch }}-
 
+      # For the cargo-machete hook, which pre-commit builds with cargo. rust-toolchain.toml names the
+      # release, the components and the targets.
+      - name: Set up Rust
+        run: rustup toolchain install --no-self-update
+
       - name: Set up Python
         id: python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -92,10 +97,11 @@ jobs:
           key: pre-commit|${{ runner.os }}|${{ steps.python.outputs.python-version }}|${{ hashFiles('.pre-commit-config.yaml') }}
 
       # Skipped here because a dedicated job runs each of them: go-test-repo-mod is `test`, on
-      # both OSes, and audit-deps-go is `govulncheck`.
+      # both OSes, audit-deps-go is `govulncheck`, and the cargo hooks are `rust-linux`
+      # (meta/tests/ci_gates.rs holds this list to the jobs ci-result needs).
       - name: Run every pre-commit hook on every file
         env:
-          SKIP: go-test-repo-mod,audit-deps-go
+          SKIP: go-test-repo-mod,audit-deps-go,cargo-fmt,cargo-clippy,cargo-doc,cargo-test,cargo-deny
         run: pre-commit run --all-files --show-diff-on-failure
 
       # pre-commit fails a hook that modifies a tracked file, which covers the auto-fixing hooks
@@ -106,8 +112,9 @@ jobs:
           git diff --exit-code
           test -z "$(git status --porcelain)"
 
-  # The shell tests of the hook scripts. They drive git in scratch repositories and run
-  # nothing else; the Go suite cannot hold them, because it never starts a process.
+  # The shell tests of the hook and release scripts. They drive git, tar, gzip and jq in
+  # scratch repositories and directories and run nothing else; neither the Go nor the Rust suite
+  # can hold them, because neither ever starts a process.
   scripts:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -120,6 +127,24 @@ jobs:
 
       - name: Test check-license-headers.sh
         run: bash scripts/check-license-headers.test.sh
+
+      - name: Test previous-catalog.sh
+        run: bash scripts/previous-catalog.test.sh
+
+      - name: Test release-tar.sh
+        run: bash scripts/release-tar.test.sh
+
+      - name: Test release-manifest.sh
+        run: bash scripts/release-manifest.test.sh
+
+      - name: Test release-mode.sh
+        run: bash scripts/release-mode.test.sh
+
+      - name: Test release-notes.sh
+        run: bash scripts/release-notes.test.sh
+
+      - name: Test render-cask.sh
+        run: bash scripts/render-cask.test.sh
 
   # Defined in go-test.yaml so go-cache-warmup.yaml runs the identical jobs on main and saves the
   # cache every other run restores. Linux and macOS, because a backend's build-tagged tests only
@@ -318,8 +343,9 @@ jobs:
       - name: Scan the module for known vulnerabilities
         # The pinned govulncheck in .mk/audit-deps.mk, the same target the
         # pre-commit hook runs. Pinning the scanner does not pin what it knows:
-        # the vulnerability database is fetched at run time.
-        run: make audit-deps
+        # the vulnerability database is fetched at run time. The crates' half of
+        # audit-deps is rust-linux's cargo-deny.
+        run: make audit-deps-go
 
   release-config:
     # The release configuration is checked on every run rather than only when
@@ -537,6 +563,174 @@ jobs:
           from-ref: ${{ github.event.pull_request.base.sha }}
           to-ref: ${{ github.event.pull_request.head.sha }}
 
+  # The Rust workspace, beside the Go module until the cutover: the same workspace-wide commands as
+  # make verify-rust and the pre-commit hooks, plus cargo-deny (advisories, licences, bans and
+  # sources; the advisory database needs the network). The tests include the meta crate's. Like the
+  # Go suite, they start no process: MONMUX_NO_EXEC=1 is the belt over the guard built into the
+  # runner (AGENTS.md). The cache is saved only on main.
+  rust-linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      CARGO_INCREMENTAL: "0"
+      CARGO_TERM_COLOR: always
+      MONMUX_NO_EXEC: "1"
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Rust
+        run: rustup toolchain install --no-self-update
+
+      - name: Cache the Rust build
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: ci
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      - name: Fetch the locked dependencies
+        run: cargo fetch --locked
+
+      - name: Check formatting
+        run: cargo fmt --all --check
+
+      - name: Lint with clippy
+        run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
+
+      - name: Run the tests
+        run: cargo test --workspace --locked
+
+      - name: Check Rust documentation
+        run: make rust-doc
+
+      - name: Set up cargo-deny
+        uses: leinardi/gh-composite-actions/setup-cargo-deny@addc113a34e0a96ca2e08218380fdecad2fdd230 # v1.4.2
+
+      - name: Check dependencies with cargo-deny
+        run: make rust-deny
+
+  # The Rust workspace on macOS (Apple silicon, as the release's darwin binary): clippy and the
+  # tests, so the #[cfg(target_os = "macos")] code is compiled, linted and tested on every pull
+  # request, not first on the maintainer's Mac, and the release's macOS binary built with the
+  # target release.yaml runs. It runs no monmux command and needs no m1ddc.
+  rust-macos:
+    runs-on: macos-latest
+    timeout-minutes: 40
+    env:
+      CARGO_INCREMENTAL: "0"
+      CARGO_TERM_COLOR: always
+      MONMUX_NO_EXEC: "1"
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Rust
+        run: rustup toolchain install --no-self-update
+
+      - name: Cache the Rust build
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: ci-macos
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      - name: Lint with clippy
+        run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
+
+      - name: Run the tests
+        run: cargo test --workspace --locked
+
+      # The release's macOS binary, built the way release.yaml builds it (.mk/release.mk's
+      # release-darwin-binary: release profile, paths remapped). macOS ships GNU make 3.81, older
+      # than make-common's snippets are written for.
+      - name: Set up GNU make
+        run: brew install make
+
+      - name: Build the release binary
+        run: gmake release-darwin-binary
+
+  # The release's packaging path, on every run: the static Linux binaries through make-common's
+  # rust-release-binaries, then .mk/release.mk's archives, deb and rpm packages and checksums.txt,
+  # with the pinned zig, cargo-zigbuild and nfpm the release uses, and a release manifest written
+  # over them and compared back. release.yaml runs these same targets and trusts this job through
+  # ci-result instead of trying them first (docs/release.md, "What CI proves for a release"). Nothing
+  # here signs, attests or publishes, and nothing runs monmux.
+  release-dist:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      CARGO_INCREMENTAL: "0"
+      CARGO_TERM_COLOR: always
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Rust
+        run: rustup toolchain install --no-self-update
+
+      - name: Cache the Rust build
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: release-dist
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      # The versions and x86_64 digests the Makefile pins (meta/tests/release_pins.rs), as the
+      # release.
+      - name: Set up cargo-zigbuild
+        uses: leinardi/gh-composite-actions/setup-zigbuild@addc113a34e0a96ca2e08218380fdecad2fdd230 # v1.4.2
+        with:
+          zig-version: 0.17.0
+          cargo-zigbuild-version: 0.24.0
+          zig-sha256: 1cbe9df9f27e6b78d14ccbca43b6703a404ef79ef1c463de901d7f088d4e2026
+          cargo-zigbuild-sha256: 52be2cb85ad3875682564a29bac1832b2ab3db68b1c504765c92d5249cc9b96f
+
+      - name: Install nfpm
+        run: |
+          set -euo pipefail
+          make release-nfpm-install RELEASE_TOOLS_DIR="$RUNNER_TEMP/release-tools"
+          echo "$RUNNER_TEMP/release-tools/bin" >> "$GITHUB_PATH"
+
+      - name: Build the static Linux binaries
+        env:
+          COMMIT: ${{ github.sha }}
+        run: make rust-release-binaries GIT_VERSION=v0.0.0 GIT_COMMIT="$COMMIT"
+
+      # The macOS binary is rust-macos's; a release archives it with the Linux ones.
+      - name: Archive, package and checksum them
+        run: make release-dist RELEASE_VERSION=0.0.0 RELEASE_ARCHIVE_PLATFORMS="linux/amd64 linux/arm64"
+
+      - name: Write a release manifest and compare it back
+        env:
+          COMMIT: ${{ github.sha }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          scripts/release-manifest.sh write --version 0.0.0 --commit "$COMMIT" \
+            --run-id "$RUN_ID" --artifact ci dist > "$RUNNER_TEMP/release-manifest.json"
+          scripts/release-manifest.sh verify --version 0.0.0 --commit "$COMMIT" "$RUNNER_TEMP/release-manifest.json"
+          scripts/release-manifest.sh compare "$RUNNER_TEMP/release-manifest.json" dist
+
+      - name: List the archives and packages
+        run: |
+          set -euo pipefail
+          for archive in dist/*.tar.gz; do
+            echo "== $archive"
+            tar -tvzf "$archive"
+          done
+          for package in dist/*.deb; do
+            echo "== $package"
+            dpkg-deb --info "$package"
+            dpkg-deb --contents "$package"
+          done
+
   # The one required check: it needs every gating job, so the ruleset names this job alone. It is
   # also what the release gates on: release.yaml's require-ci-green waits for this job to have
   # passed on the push of the exact commit it releases, in place of re-running the jobs it needs.
@@ -551,6 +745,9 @@ jobs:
       - lint-macos
       - govulncheck
       - release-config
+      - rust-linux
+      - rust-macos
+      - release-dist
       - conventional-commits
     runs-on: ubuntu-latest
     timeout-minutes: 5

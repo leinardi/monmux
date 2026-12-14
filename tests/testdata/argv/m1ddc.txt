@@ -1,0 +1,15 @@
+# The argv monmux plans through m1ddc for every fixture display and every enabled input.
+# Generated: go test ./internal/backend/m1ddc -run TestPlannedArgvMatchesTheGolden -update
+# Format: tests/testdata/argv/README.md
+display-list-detailed.txt	display 1	dp	display	00000000-0000-4000-8000-000000000001	set	input-alt	208
+display-list-detailed.txt	display 1	hdmi1	display	00000000-0000-4000-8000-000000000001	set	input-alt	144
+display-list-detailed.txt	display 1	hdmi2	display	00000000-0000-4000-8000-000000000001	set	input-alt	145
+display-list-detailed.txt	display 1	usb-c	display	00000000-0000-4000-8000-000000000001	set	input-alt	209
+display-list-built-in-h16g.txt	display 1	dp	display	00000000-0000-4000-8000-000000000001	set	input-alt	208
+display-list-built-in-h16g.txt	display 1	hdmi1	display	00000000-0000-4000-8000-000000000001	set	input-alt	144
+display-list-built-in-h16g.txt	display 1	hdmi2	display	00000000-0000-4000-8000-000000000001	set	input-alt	145
+display-list-built-in-h16g.txt	display 1	usb-c	display	00000000-0000-4000-8000-000000000001	set	input-alt	209
+display-list-built-in-t600x.txt	display 2	dp	display	00000000-0000-4000-8000-000000000001	set	input	15
+display-list-built-in-t600x.txt	display 2	hdmi1	display	00000000-0000-4000-8000-000000000001	set	input	17
+display-list-built-in-t600x.txt	display 2	hdmi2	display	00000000-0000-4000-8000-000000000001	set	input	18
+display-list-built-in-t600x.txt	display 2	hdmi3	display	00000000-0000-4000-8000-000000000001	set	input	50

@@ -1,0 +1,34 @@
+[package]
+name = "catalog-gen"
+version = "0.0.0"
+description = "Renders monmux's supported-monitor catalog from models.yaml, and compares two catalogs for the release notes"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish = false
+
+[lib]
+name = "catalog_gen"
+
+[lints]
+workspace = true
+
+[dependencies]
+# The two development-time binaries' arguments. No colour, no suggestions: the help and usage text
+# and the error context only.
+clap = { version = "4.6.10", default-features = false, features = ["std", "derive", "help", "usage", "error-context"] }
+# The grammar of an input name, shared with monmux's catalog: the generator never depends on the
+# crate whose source it writes.
+monmux-input.workspace = true
+# The typed schema of models.yaml.
+serde = { version = "1.0.230", features = ["derive"] }
+# The YAML parser, at the version and with the options config-layer uses: strict booleans, YAML
+# 1.1 octal, duplicate keys refused, and one document per file.
+serde-saphyr = { version = "=2.0.0", default-features = false, features = ["deserialize"] }
+thiserror.workspace = true
+
+[dev-dependencies]
+# The relnotes tests' status files and empty catalogs.
+tempfile = "3.27.0"

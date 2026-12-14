@@ -1,0 +1,75 @@
+{
+  "schemaVersion": 1,
+  "backend": "ddcutil",
+  "displays": [
+    {
+      "label": "card1-DP-1",
+      "handle": "card1-DP-1",
+      "handlePrivate": false,
+      "writable": true,
+      "status": "ok",
+      "identity": {
+        "manufacturer": "GSM",
+        "productCode": 30676,
+        "serialNumber": 16909060,
+        "serialString": "TESTSERIAL01",
+        "modelName": "LG ULTRAWIDE"
+      },
+      "match": "exact",
+      "model": "LG 38WR85QC-W",
+      "enabledInputs": [
+        "dp",
+        "hdmi1",
+        "hdmi2",
+        "usb-c"
+      ]
+    },
+    {
+      "label": "display 1",
+      "handle": "00000000-0000-4000-8000-000000000001",
+      "handlePrivate": true,
+      "writable": true,
+      "status": "ok",
+      "identity": {
+        "manufacturer": "GSM",
+        "productCode": 30676,
+        "serialNumber": 16909060,
+        "serialString": "TESTSERIAL01",
+        "modelName": "LG ULTRAWIDE"
+      },
+      "match": "exact",
+      "model": "LG 38WR85QC-W",
+      "enabledInputs": [
+        "dp",
+        "hdmi1",
+        "hdmi2",
+        "usb-c"
+      ]
+    },
+    {
+      "label": "card1-HDMI-A-1",
+      "handle": "card1-HDMI-A-1",
+      "handlePrivate": false,
+      "writable": false,
+      "status": "no-ddc-channel",
+      "identity": {
+        "manufacturer": "XXX",
+        "productCode": 4660
+      },
+      "match": "none",
+      "enabledInputs": []
+    }
+  ],
+  "checks": [
+    {
+      "name": "ddcutil binary",
+      "ok": true,
+      "detail": "/usr/bin/ddcutil"
+    },
+    {
+      "name": "card1-HDMI-A-1",
+      "ok": false,
+      "detail": "no-ddc-channel"
+    }
+  ]
+}

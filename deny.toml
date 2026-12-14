@@ -1,0 +1,41 @@
+# cargo-deny: the dependency gate for the Rust workspace. `cargo deny check` runs every section;
+# the advisories section is the one that needs the network to be current.
+
+[graph]
+all-features = true
+
+[advisories]
+# Every vulnerability and unsound advisory fails; "unmaintained" fails for direct and transitive
+# crates alike unless ignored here by advisory ID, with a reason.
+version = 2
+unmaintained = "all"
+unsound = "all"
+yanked = "deny"
+ignore = []
+
+[licenses]
+version = 2
+# Only the licences the Cargo.lock graph needs, each added by the change that brings in the crate
+# needing it.
+allow = [
+    "MIT",
+    "Apache-2.0",
+    # encoding_rs, (Apache-2.0 OR MIT) AND BSD-3-Clause: through serde-saphyr under repo-meta, in the
+    # meta crate's graph only.
+    "BSD-3-Clause",
+    # unicode-ident, (MIT OR Apache-2.0) AND Unicode-3.0: through proc-macro2 under thiserror-impl.
+    "Unicode-3.0",
+]
+confidence-threshold = 0.9
+
+[bans]
+multiple-versions = "allow"
+wildcards = "deny"
+allow-wildcard-paths = true
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+# The shared crates (Cargo.toml [workspace.dependencies]), pinned by tag.
+allow-git = ["https://github.com/leinardi/rust-common"]

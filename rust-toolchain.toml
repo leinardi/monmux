@@ -1,0 +1,8 @@
+[toolchain]
+channel = "1.98.1"
+components = ["clippy", "rustfmt"]
+# The Linux release targets (static musl) and the macOS one (Apple silicon, built natively on a
+# macOS runner). Installing a target on a host that cannot link it is harmless: only rust-std is
+# fetched.
+targets = ["x86_64-unknown-linux-musl", "aarch64-unknown-linux-musl", "aarch64-apple-darwin"]
+profile = "minimal"

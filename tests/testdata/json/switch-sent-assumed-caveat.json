@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "outcome": "sent",
+  "writeStatus": "sent",
+  "backend": "ddcutil",
+  "display": {
+    "label": "card1-HDMI-A-1",
+    "handle": "card1-HDMI-A-1"
+  },
+  "model": "Samsung G95NC",
+  "input": "hdmi2",
+  "inputLabel": "HDMI 2",
+  "operation": {
+    "mechanism": "vcp-input-source",
+    "value": 18,
+    "valueHex": "0x12"
+  },
+  "command": "/usr/bin/ddcutil --edid <redacted; --show-serial to print> setvcp 0x60 0x12 --noverify",
+  "caveat": "Firmware M-C9557GGPA-1007.0 was reported to switch HDMI 2 with 0x06 instead. If the monitor did not switch, check the firmware version in the OSD.",
+  "assumed": true
+}
