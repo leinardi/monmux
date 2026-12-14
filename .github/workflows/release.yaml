@@ -889,13 +889,16 @@ jobs:
           git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $AUTH" \
             push origin "refs/tags/$TAG"
 
-      # Every artifact is uploaded with --clobber, checksums.txt last, then each published asset is
-      # checked against the staged file before the release leaves draft and is marked latest. A
-      # re-run uploads the same bytes again and changes nothing. The signed manifest and its
-      # signature are never re-uploaded: they were stored and read back before the tag push, and a
-      # --clobber deletes before it uploads, so a run killed in between would leave a tagged release
-      # with no manifest, which no recovery can get past. They are only checked here. The provenance
-      # bundle is checked against every archive and package before anything is uploaded.
+      # Each artifact is uploaded only when the release lacks it or holds other bytes, checksums.txt
+      # last, then every published asset is checked against the staged file before the release leaves
+      # draft and is marked latest. A --clobber deletes before it uploads, so an asset the release
+      # already holds with the staged bytes is never replaced: a re-run (a retry after a failed tap or
+      # Cloudsmith step included) deletes nothing that is already right. The signed manifest and its
+      # signature are never uploaded here: they were stored and read back before the tag push, and are
+      # only checked. The provenance bundle is uploaded only when the release has none; one already
+      # there is kept, and must verify every archive, package and checksums.txt, as the staged one did
+      # before anything was uploaded. A rebuild's bytes match the manifest, so the original bundle
+      # still covers them.
       - name: Publish the GitHub release
         if: env.DRY_RUN != 'true'
         env:
@@ -903,34 +906,62 @@ jobs:
         run: |
           set -euo pipefail
           BUNDLE="dist/monmux_${PLAIN}.provenance.sigstore.json"
-          for file in dist/*.tar.gz dist/*.deb dist/*.rpm dist/checksums.txt; do
-            gh attestation verify "$file" --bundle "$BUNDLE" --repo "$REPOSITORY" \
-              --signer-workflow "$REPOSITORY/.github/workflows/release.yaml" > /dev/null
-          done
-
-          ASSETS=(dist/*.tar.gz dist/*.deb dist/*.rpm dist/checksums.txt.sigstore.json "$BUNDLE")
-          STORED=(dist/release-manifest.json dist/release-manifest.json.sigstore.json)
-          gh release upload "$TAG" --repo "$REPOSITORY" --clobber "${ASSETS[@]}"
-          gh release upload "$TAG" --repo "$REPOSITORY" --clobber dist/checksums.txt
+          BUNDLE_NAME=$(basename "$BUNDLE")
+          VERIFIED=(dist/*.tar.gz dist/*.deb dist/*.rpm dist/checksums.txt)
+          verify_bundle() {
+            for file in "${VERIFIED[@]}"; do
+              gh attestation verify "$file" --bundle "$1" --repo "$REPOSITORY" \
+                --signer-workflow "$REPOSITORY/.github/workflows/release.yaml" > /dev/null
+            done
+          }
+          verify_bundle "$BUNDLE"
 
           RELEASE_ID=$(gh release view "$TAG" --repo "$REPOSITORY" --json databaseId --jq .databaseId)
-          PUBLISHED=$(gh api --paginate "repos/$REPOSITORY/releases/$RELEASE_ID/assets?per_page=100" \
-            --jq '.[] | [.name, (.digest // "")] | @tsv')
           mkdir -p "$RUNNER_TEMP/published"
-          for file in "${ASSETS[@]}" dist/checksums.txt "${STORED[@]}"; do
-            name=$(basename "$file")
-            want="sha256:$(sha256sum < "$file" | cut -d' ' -f1)"
-            got=$(awk -F'\t' -v name="$name" '$1 == name {print $2}' <<<"$PUBLISHED")
-            if [ -z "$got" ] && cut -f1 <<<"$PUBLISHED" | grep -qxF "$name"; then
+          refresh() {
+            PUBLISHED=$(gh api --paginate "repos/$REPOSITORY/releases/$RELEASE_ID/assets?per_page=100" \
+              --jq '.[] | [.name, (.digest // "")] | @tsv')
+          }
+          held() { awk -F'\t' -v name="$1" '$1 == name {found = 1} END {exit !found}' <<<"$PUBLISHED"; }
+          # The published asset's digest, empty when the release does not hold it.
+          digest_of() {
+            local got
+            got=$(awk -F'\t' -v name="$1" '$1 == name {print $2}' <<<"$PUBLISHED")
+            if [ -z "$got" ] && held "$1"; then
               # No digest from the API for this asset: hash the published bytes instead.
-              gh release download "$TAG" --repo "$REPOSITORY" --dir "$RUNNER_TEMP/published" --pattern "$name" --clobber
-              got="sha256:$(sha256sum < "$RUNNER_TEMP/published/$name" | cut -d' ' -f1)"
+              gh release download "$TAG" --repo "$REPOSITORY" --dir "$RUNNER_TEMP/published" --pattern "$1" --clobber
+              got="sha256:$(sha256sum < "$RUNNER_TEMP/published/$1" | cut -d' ' -f1)"
             fi
+            printf '%s' "$got"
+          }
+          want_of() { printf 'sha256:%s' "$(sha256sum < "$1" | cut -d' ' -f1)"; }
+
+          ARTIFACTS=(dist/*.tar.gz dist/*.deb dist/*.rpm dist/checksums.txt.sigstore.json dist/checksums.txt)
+          STORED=(dist/release-manifest.json dist/release-manifest.json.sigstore.json)
+          refresh
+          for file in "${ARTIFACTS[@]}"; do
+            if [ "$(digest_of "$(basename "$file")")" != "$(want_of "$file")" ]; then
+              gh release upload "$TAG" --repo "$REPOSITORY" --clobber "$file"
+            fi
+          done
+          if ! held "$BUNDLE_NAME"; then
+            gh release upload "$TAG" --repo "$REPOSITORY" "$BUNDLE"
+          fi
+
+          refresh
+          for file in "${ARTIFACTS[@]}" "${STORED[@]}"; do
+            name=$(basename "$file")
+            want=$(want_of "$file")
+            got=$(digest_of "$name")
             if [ "$got" != "$want" ]; then
               echo "The published $name is ${got:-missing}, not the staged $want. Nothing more was published; this needs a human." >&2
               exit 1
             fi
           done
+          if [ "$(digest_of "$BUNDLE_NAME")" != "$(want_of "$BUNDLE")" ]; then
+            gh release download "$TAG" --repo "$REPOSITORY" --dir "$RUNNER_TEMP/published" --pattern "$BUNDLE_NAME" --clobber
+            verify_bundle "$RUNNER_TEMP/published/$BUNDLE_NAME"
+          fi
 
           gh release edit "$TAG" --repo "$REPOSITORY" --draft=false --latest \
             --title "$TAG" --notes-file dist-notes/notes.md
