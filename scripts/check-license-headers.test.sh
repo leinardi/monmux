@@ -55,6 +55,7 @@ new_repo() {
 
 	printf '%s\n\npackage main\n' "$HEADER_GO" >"$dir/main.go"
 	printf '//go:build linux\n\n%s\n\npackage main\n' "$HEADER_GO" >"$dir/tagged.go"
+	printf '%s\n\nfn main() {}\n' "$HEADER_GO" >"$dir/main.rs"
 	printf '#!/usr/bin/env bash\n#\n%s\n#\n\necho hi\n' "$HEADER_HASH" >"$dir/run.sh"
 	mkdir -p "$dir/.mk"
 	printf '#\n%s\n#\n\nMK_COMMON_FILES := help.mk\n' "$HEADER_HASH" >"$dir/Makefile"
@@ -84,7 +85,7 @@ test_clean_tree_passes() {
 
 	check "$dir"
 	expect_status 0
-	expect_output "5 files checked"
+	expect_output "6 files checked"
 }
 
 test_missing_header_fails() {
@@ -97,6 +98,18 @@ test_missing_header_fails() {
 	check "$dir"
 	expect_status 1
 	expect_output "  bare.go"
+}
+
+test_rust_without_header_fails() {
+	local dir
+	dir="$(new_repo)"
+
+	printf 'fn main() {}\n' >"$dir/bare.rs"
+	scratch_git "$dir" add bare.rs
+
+	check "$dir"
+	expect_status 1
+	expect_output "  bare.rs"
 }
 
 test_other_licence_fails() {
@@ -166,7 +179,7 @@ test_untracked_and_deleted_files_are_ignored() {
 
 	check "$dir"
 	expect_status 0
-	expect_output "4 files checked"
+	expect_output "5 files checked"
 }
 
 test_arguments_are_refused() {

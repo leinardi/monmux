@@ -1,0 +1,23 @@
+[package]
+name = "meta"
+version = "0.0.0"
+description = "Repository meta-tests for monmux"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+# The repository checks the meta-tests run (repo-meta, rust-common). Only its file-reading checks
+# are used: no scratch git repository (repo_meta::scratch), no Repo::tracked listing and no
+# `cargo metadata` (repo_meta::boundary), so the meta-tests start no process at all.
+[dependencies]
+repo-meta.workspace = true
+
+[dev-dependencies]
+# The negative controls: altered copies of the real files in a temporary directory.
+tempfile = "3.27.0"

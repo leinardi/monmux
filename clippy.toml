@@ -1,0 +1,17 @@
+# Applies to every workspace member: clippy reads the clippy.toml of the workspace root.
+
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+
+# Proper names the docs cite; ".." keeps clippy's default list.
+doc-valid-idents = ["macOS", "EDID", "ddcutil", "m1ddc", "GitHub", ".."]
+
+# allow-invalid: a path is banned before the crate that defines it becomes a dependency, so the ban
+# is already in place the moment it does.
+disallowed-methods = [
+    # One spawn site: the binary's SystemRunner (src/bin_support/), which carries the only
+    # #[expect(clippy::disallowed_methods)] for it. Nothing in the library, the tests or the other
+    # crates starts a process; meta/tests/no_exec.rs scans for the ways around this ban.
+    { path = "std::process::Command::new", reason = "only the binary's SystemRunner starts a process (AGENTS.md: tests never execute an external binary)" },
+    { path = "tokio::process::Command::new", reason = "only the binary's SystemRunner starts a process", allow-invalid = true },
+]
