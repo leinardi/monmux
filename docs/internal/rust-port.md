@@ -670,6 +670,14 @@ gets a row here. Phase 1 ports no Go test: the meta-tests it adds are new.
 | `main.TestAnIdentifiedG95NCSwitchPrintsTheCaveat` | `tests/cli/caveats.rs`: `an_identified_g95nc_switch_prints_the_caveat` | 7 |
 | `main.TestTheUnsafeBannerDoesNotCallAVerifiedValueUnverified` | `tests/cli/unsafe_model.rs`: `the_banner_does_not_call_a_verified_value_unverified` | 7 |
 | `main.TestTheUnsafeBannerSaysWhatTheDisplayIs` | `tests/cli/unsafe_model.rs`: `the_banner_says_what_the_display_is` | 7 |
+| `docs.TestRelativeLinksResolve` | `meta/tests/doc_links.rs`: `every_relative_link_resolves` | 11 |
+| `docs.TestCheckerFindsBrokenLinks` | `meta/tests/doc_links.rs`: `broken_links_are_found` | 11 |
+| `docs.TestSlug` | `meta/tests/doc_links.rs`: `headings_slug_as_github_does` | 11 |
+| `toolchain.TestNoVacuousFlags` | `meta/tests/vacuous_flags.rs`: `no_gate_carries_a_vacuous_flag` (since phase 1, beside the Go test) | 11 |
+| `toolchain.TestVacuousFlagsAreRecognized` | `meta/tests/vacuous_flags.rs`: `each_vacuous_flag_is_caught` | 11 |
+| `toolchain.TestVacuousHitLinesAreOneBased` | None: the line numbering is rust-common `repo-meta`'s `VacuousFlags`, tested there | 11 |
+| `toolchain.TestGoLineIsOneValue` | None: deleted with the Go toolchain it pinned | 11 |
+| `toolchain.TestActionStepsArePinned`, `TestActionPinRules` | None: they held `setup-go` to `go.mod` and `golangci-lint-action` to the hook's rev, both gone with Go | 11 |
 
 Tests with no Go counterpart, added where the Rust port closes a gap Go leaves open (each
 deliberate difference below) or holds a guard to a case Go never tested:
