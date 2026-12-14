@@ -16,9 +16,8 @@
 #
 # Tests for scripts/check-license-headers.sh, run against scratch repositories.
 #
-# A shell test rather than a Go one: monmux's Go tests never start a process
-# (docs/testing.md, TestNoTestFileCanStartAProcess), and this script is git and bash. It never runs
-# monmux, ddcutil or m1ddc.
+# A shell test rather than a Rust one: monmux's tests never start a process (docs/testing.md,
+# meta/tests/no_exec.rs), and this script is git and bash. It never runs monmux, ddcutil or m1ddc.
 #
 # Usage: bash scripts/check-license-headers.test.sh
 

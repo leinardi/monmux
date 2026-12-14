@@ -16,8 +16,8 @@
 #
 # Prints the previous release's catalog, the baseline relnotes compares this release against.
 #
-# The catalog file moves from internal/catalog/models.yaml to catalog/models.yaml at the Rust
-# cutover (docs/internal/rust-port.md, "Catalog ownership during coexistence"), so a predecessor tag
+# The catalog file moved from internal/catalog/models.yaml to catalog/models.yaml at the Rust
+# cutover (monmux 1.0; docs/internal/rust-port.md), so a predecessor tag, v0.x included,
 # may hold either. The new path wins when a commit somehow holds both. A predecessor that holds
 # neither is an error rather than an empty baseline: diffing against nothing would report every
 # entry as new and hide what the release really changes. Only the first release, which has no

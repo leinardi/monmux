@@ -49,21 +49,3 @@ updates:
       cargo-crates:
         patterns:
           - "*"
-
-  # chore, not fix: since the release ships the Rust binary, a Go module
-  # bump changes no shipped byte, so it must not release a patch. The Go
-  # module, and this entry, go at the Rust cutover.
-  - package-ecosystem: "gomod"
-    directory: "/"
-    schedule:
-      interval: "monthly"
-    cooldown:
-      default-days: 7
-    labels: ["dependencies", "ci"]
-    commit-message:
-      prefix: "chore(deps)"
-    open-pull-requests-limit: 5
-    groups:
-      go-modules:
-        patterns:
-          - "*"

@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-//! The committed outputs of the catalog agree with `internal/catalog/models.yaml`. If they
+//! The committed outputs of the catalog agree with `catalog/models.yaml`. If they
 //! disagree, the bytes a reviewer read in the pull request are not the bytes the binary would
 //! send, or the document is a lie about what the program does to somebody's hardware. Both tests
 //! read files only.
@@ -24,7 +24,7 @@ use std::path::{Path, PathBuf};
 use catalog_gen::{first_difference, generate, generate_document};
 
 /// The catalog file both renderings come from.
-const MODELS_YAML: &str = "internal/catalog/models.yaml";
+const MODELS_YAML: &str = "catalog/models.yaml";
 
 /// The file read relative to the repository root.
 fn read(relative: &str) -> String {
@@ -47,8 +47,8 @@ fn the_generated_catalog_matches_the_yaml() {
     );
 }
 
-/// The Go generator writes the region until the cutover; this pins the Rust renderer to it, byte
-/// for byte, so the cutover changes who writes the region and not what it says.
+/// `make catalog-generate` writes the generated region of the compatibility document; the
+/// committed document must be what it writes, byte for byte, prose outside the markers included.
 ///
 /// Go: `TestCompatibilityDocumentMatchesTheGenerator`
 #[test]
@@ -58,7 +58,7 @@ fn the_compatibility_document_matches_the_renderer() {
         generate_document(&read(MODELS_YAML), &committed).expect("docs/compatibility.md renders");
     assert!(
         committed == rendered,
-        "docs/compatibility.md differs from the Rust rendering of models.yaml.\n{}",
+        "docs/compatibility.md is stale: run `make catalog-generate` and commit the result.\n{}",
         first_difference(&committed, &rendered)
     );
 }

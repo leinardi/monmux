@@ -17,23 +17,24 @@
 ifndef MK_LOCAL_CATALOG_INCLUDED
 MK_LOCAL_CATALOG_INCLUDED := 1
 
-# The Rust catalog (docs/internal/rust-port.md, "Catalog ownership during coexistence").
-# catalog-gen renders the catalog file into src/catalog/models_gen.rs and writes nothing else: until
-# the cutover the Go generator (make go-generate) owns the generated region of
-# docs/compatibility.md, which the Rust parity test only reads. Commit what it rewrites; the drift
-# test fails the build when the two disagree. It reads one file and writes one, and touches no
-# monitor.
-CATALOG_YAML ?= internal/catalog/models.yaml
+# The supported-monitor catalog is written in catalog/models.yaml and rendered by catalog-gen into
+# two committed files: src/catalog/models_gen.rs, and the region between the BEGIN GENERATED and
+# END GENERATED markers of docs/compatibility.md. Run catalog-generate after editing the YAML and
+# commit everything it rewrites; the drift tests (crates/catalog-gen/tests/drift.rs) fail the build
+# when either file disagrees with the YAML. It reads the YAML, rewrites those two files and touches
+# no monitor.
+CATALOG_YAML ?= catalog/models.yaml
 CATALOG_RS   ?= src/catalog/models_gen.rs
+CATALOG_DOC  ?= docs/compatibility.md
 
 CATALOG_GEN := cargo run --locked --quiet -p catalog-gen --bin catalog-gen --
 
 .PHONY: catalog-generate
-catalog-generate: ## Re-render src/catalog/models_gen.rs from the catalog YAML (Rust)
-	$(CATALOG_GEN) --input $(CATALOG_YAML) --output $(CATALOG_RS)
+catalog-generate: ## Re-render src/catalog/models_gen.rs and the docs/compatibility.md region from the catalog YAML
+	$(CATALOG_GEN) --input $(CATALOG_YAML) --output $(CATALOG_RS) --doc $(CATALOG_DOC)
 
 .PHONY: catalog-check
-catalog-check: ## Fail when src/catalog/models_gen.rs differs from a fresh rendering (Rust)
-	$(CATALOG_GEN) --input $(CATALOG_YAML) --output $(CATALOG_RS) --check
+catalog-check: ## Fail when models_gen.rs or the docs/compatibility.md region differs from a fresh rendering
+	$(CATALOG_GEN) --input $(CATALOG_YAML) --output $(CATALOG_RS) --doc $(CATALOG_DOC) --check
 
 endif  # MK_LOCAL_CATALOG_INCLUDED

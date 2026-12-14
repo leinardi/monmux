@@ -14,9 +14,8 @@
  * limitations under the License.
  */
 
-//! Generated - do not edit; edit internal/catalog/models.yaml, then run both
-//! `make go-generate` (`models_gen.go`, `docs/compatibility.md`) and `make catalog-generate`
-//! (this file), and commit everything they change.
+//! Generated - do not edit; edit catalog/models.yaml, then run `make catalog-generate`, which
+//! rewrites this file and the generated region of `docs/compatibility.md`, and commit both.
 //!
 //! The supported-monitor catalog, rendered by catalog-gen: the one place the bytes monmux
 //! sends are decided. A test fails the build if this file and models.yaml disagree.

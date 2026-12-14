@@ -195,8 +195,8 @@ CI's `rust-macos` job runs clippy and the tests natively on Apple silicon.
 `cargo doc` runs with `-D warnings` (`make verify`, the `cargo-doc` hook): a broken or private
 intra-doc link fails the build. Every public item has a doc comment; a function that returns
 `Result` has a `# Errors` section (pedantic). Modules open with `//!` saying what the module is for
-and what it deliberately does not do. A ported test names the Go test it replaces
-(`/// Go: \`TestX\``) and gets a row in`docs/internal/rust-port.md`.
+and what it deliberately does not do. A test ported from the 0.x Go suite names the Go test it
+replaced (`` /// Go: `TestX` ``), and its row in `docs/internal/rust-port.md` records the mapping.
 
 ---
 
@@ -286,11 +286,11 @@ scaffolding to code you did not otherwise change.
 1. `cargo fmt --all`, then `cargo clippy --workspace --all-targets --all-features --locked -- -D
    warnings`.
 2. `MONMUX_NO_EXEC=1 cargo test --workspace --locked`. After editing the catalog YAML, run
-   `make catalog-generate` first and commit what it renders; until the cutover run
-   `make go-generate` too and commit all four files (`AGENTS.md`, *Until the cutover*).
+   `make catalog-generate` first and commit what it renders (`models_gen.rs` and the
+   `docs/compatibility.md` region).
 3. After touching a backend, `src/backend/select.rs` or anything they use, the
    `aarch64-apple-darwin` clippy run of §6.
-4. `make verify` runs build, fmt, clippy, tests and docs (plus the shell tests, and the Go checks
-   until the cutover) in one command; `make check-stage` runs the hooks over what you staged.
+4. `make verify` runs build, fmt, clippy, tests and docs (plus the shell tests) in one command;
+   `make check-stage` runs the hooks over what you staged.
 5. Check `git status`: `make catalog-generate` and `MONMUX_UPDATE_GOLDENS` rewrite files in place,
    so review what they changed.

@@ -136,20 +136,6 @@ jobs:
           # The repository is public, so the tag check's git ls-remote needs no token.
           persist-credentials: false
 
-      # Temporary, until the cutover deletes the Go implementation (docs/internal/rust-port.md,
-      # cutover checklist): main carries the Rust port beside Go so the release can be dry-run, and
-      # a real release, a Dependabot one included, would ship the Rust binary as a 0.x patch. While
-      # go.mod exists only a dry run passes; deleting go.mod at the cutover lifts this step.
-      - name: Refuse a real release until the cutover
-        env:
-          DRY_RUN_INPUT: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || false }}
-        run: |
-          set -euo pipefail
-          if [ -e go.mod ] && [ "$DRY_RUN_INPUT" != "true" ]; then
-            echo "The Go implementation is still here (go.mod): only a dry run may run until the cutover. Nothing was tagged or published." >&2
-            exit 1
-          fi
-
       # The pinned toolchain, for relnotes (crates/catalog-gen).
       - name: Set up Rust
         run: rustup toolchain install --no-self-update
@@ -186,12 +172,12 @@ jobs:
           fi
           echo "Re-running the release of $TAG, which already points at this commit."
 
-      # The catalog section of the release notes, generated from models.yaml itself: generated
-      # commit notes cannot know that a release writes something the previous one refused. The
-      # previous release's catalog comes from scripts/previous-catalog.sh, which reads either path
-      # the YAML has lived at and refuses a predecessor holding neither; only a first release, with
-      # no release tag at all, compares against the empty catalog. relnotes also reports enabled=,
-      # which the next step turns into the version rule.
+      # The catalog section of the release notes, generated from catalog/models.yaml itself:
+      # generated commit notes cannot know that a release writes something the previous one
+      # refused. The previous release's catalog comes from scripts/previous-catalog.sh, which reads
+      # either path the YAML has lived at and refuses a predecessor holding neither; only a first
+      # release, with no release tag at all, compares against the empty catalog. relnotes also
+      # reports enabled=, which the next step turns into the version rule.
       - name: Write the catalog release notes
         id: catalog
         env:
@@ -209,7 +195,7 @@ jobs:
           cargo run --locked --quiet -p catalog-gen --bin relnotes -- \
             --previous "${PREVIOUS:-the previous release}" \
             --status "$GITHUB_OUTPUT" \
-            dist-notes/previous.yaml internal/catalog/models.yaml > dist-notes/header.md
+            dist-notes/previous.yaml catalog/models.yaml > dist-notes/header.md
 
           cat dist-notes/header.md
 
@@ -300,7 +286,8 @@ jobs:
           } >> "$GITHUB_OUTPUT"
 
       # The GitHub release body: the catalog section above, the changelog since the previous
-      # release grouped as goreleaser grouped it, and the install and verification footer.
+      # release grouped by commit type (scripts/release-notes.sh), and the install and verification
+      # footer.
       - name: Write the release notes
         env:
           VERSION: ${{ steps.final.outputs.version }}
@@ -346,10 +333,9 @@ jobs:
           accepted-events: push
 
   # The time-sensitive check: advisories are published every day, so the dependencies CI passed
-  # are checked again now - the crates with cargo-deny (RustSec advisories) and, while the Go module
-  # remains, the Go modules with govulncheck. It needs nothing and nothing needs it, so it runs
-  # alongside guard, ci-green and the builds; the release job waits for it to pass, in this run
-  # attempt, before anything is attested, stored or tagged.
+  # are checked again now - the crates with cargo-deny (RustSec advisories). It needs nothing and
+  # nothing needs it, so it runs alongside guard, ci-green and the builds; the release job waits for
+  # it to pass, in this run attempt, before anything is attested, stored or tagged.
   audit:
     needs: dependabot
     # A dispatch skips the dependabot job; always() keeps this job from being skipped with it.
@@ -365,16 +351,6 @@ jobs:
         with:
           persist-credentials: false
 
-      # Not golang/govulncheck-action: it always forwards its own go-version-input (default
-      # "stable") to setup-go, where it wins over go-version-file, so go.mod was ignored. No cache:
-      # the release restores nothing CI saved.
-      - name: Set up Go
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: go.mod
-          check-latest: true
-          cache: false
-
       # cargo-deny reads the graph through cargo metadata, with the pinned toolchain.
       - name: Set up Rust
         run: rustup toolchain install --no-self-update
@@ -383,8 +359,8 @@ jobs:
         uses: leinardi/gh-composite-actions/setup-cargo-deny@addc113a34e0a96ca2e08218380fdecad2fdd230 # v1.4.2
 
       - name: Audit the dependencies
-        # .mk/audit-deps.mk: cargo deny check advisories, then the pinned govulncheck. Pinning the
-        # scanners does not pin what they know: the advisory databases are fetched at run time.
+        # .mk/audit-deps.mk: cargo deny check advisories. Pinning the scanner does not pin what it
+        # knows: the advisory database is fetched at run time.
         run: make audit-deps
 
   # The static Linux binaries, in a job of their own: the build runs the dependencies' build

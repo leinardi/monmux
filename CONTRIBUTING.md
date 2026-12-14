@@ -12,12 +12,8 @@ first.
   `make pre-commit-install`
 - [cargo-deny](https://github.com/EmbarkStudios/cargo-deny) for the dependency checks the
   `cargo-deny` hook and `make audit-deps` run
-- Go 1.26+
 - For running monmux against real hardware: `ddcutil` 2.2+ on Linux, or `m1ddc` on macOS. Neither is
   needed to build or test.
-
-Go is needed only until the Rust cutover deletes the Go implementation: until then `make verify`
-still builds and tests it ([AGENTS.md](AGENTS.md#until-the-cutover)).
 
 Development works from either operating system. Only the code that needs an operating system sits
 behind `#[cfg(target_os = ...)]`; the backends' parsers and decisions are compiled and tested on
@@ -55,7 +51,7 @@ validation is a checklist a human runs, and the result becomes evidence in the c
 ## Building and testing
 
 ```sh
-make verify            # everything, with MONMUX_NO_EXEC=1: Rust, the shell tests, and Go until the cutover
+make verify            # everything, with MONMUX_NO_EXEC=1: Rust and the shell tests
 make verify-rust       # build, fmt, clippy, tests and docs of the Rust workspace
 make rust-dist         # dist/monmux for the host, with the version stamps
 make rust-run ARGS="info"   # run it, read-only commands only
@@ -78,15 +74,13 @@ The Makefile pulls shared snippets from `leinardi/make-common@v1` into `.mk/` on
 
 ## The catalog is evidence, not configuration
 
-`catalog/models.yaml` decides which bytes may reach which monitor. Edit it, run `make
-catalog-generate` to re-render `src/catalog/models_gen.rs` and the marked region of
+[`catalog/models.yaml`](catalog/models.yaml) decides which bytes may reach which monitor. Edit it,
+run `make catalog-generate` to re-render `src/catalog/models_gen.rs` and the marked region of
 [`docs/compatibility.md`](docs/compatibility.md), and commit all three: the YAML is the readable
 source of truth, the generated Rust is what the binary compiles, and the document is the copy a
 reader sees. A test per rendered file fails the build if any of them disagrees with the YAML, so
 every byte is still reviewable in a diff, and the rendering happens at development time — the
-shipped binary has no catalog parser and reads no catalog file at run time. Until the Rust cutover
-the file is still `internal/catalog/models.yaml`, rendered by `make go-generate`
-([AGENTS.md](AGENTS.md#until-the-cutover)).
+shipped binary has no catalog parser and reads no catalog file at run time.
 
 **A model becomes write-enabled when somebody with that monitor in front of them switched it with
 that value and wrote down what happened.** Not because the manufacturer is the same, not because the
@@ -134,9 +128,6 @@ before writing Rust. A few that come up constantly:
   2.0 header; the `check-license-headers` hook says which file lacks it.
 - A lint is silenced only with `#[expect(lint, reason = "...")]`, and a new `# shellcheck disable=`
   carries a comment saying why the fix does not apply.
-
-Until the cutover the Go code is still built and tested; Go style is in
-`.agents/skills/go-style-guide/SKILL.md`.
 
 - Comments explain why, not what. A comment that restates the code is noise; a comment explaining
   why a check exists is the reason somebody will not delete it in six months.

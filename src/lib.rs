@@ -20,9 +20,7 @@
 //!
 //! This library is the whole program except its production wiring: the real process runner and
 //! the dependency factory live in the binary target only (`src/bin_support/`), so nothing that
-//! links this library (an integration test, another crate) can start a process. The modules arrive
-//! phase by phase (docs/internal/rust-port.md); until the cutover the Go implementation is the one
-//! that ships.
+//! links this library (an integration test, another crate) can start a process.
 
 pub mod app;
 pub mod backend;

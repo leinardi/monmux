@@ -39,10 +39,6 @@ instead, in four layers:
    `CARGO_BIN_EXE_`, `assert_cmd`, `escargot`, `trycmd`, `snapbox::cmd` or `bin_support`, and if the
    library names the real runner. It also proves, on planted examples, that each of those is caught.
 
-Until the Go implementation is deleted, its own guard runs beside this one: the Go runner refuses
-under `testing.Testing()` or `MONMUX_NO_EXEC=1`, and a Go repository test fails if any `_test.go`
-imports `os/exec`.
-
 ## What the tests are
 
 **Unit tests, everywhere.** The pure layers — `edid`, `catalog`, `policy`, `refusal`, `config`,
@@ -70,8 +66,8 @@ m1ddc display <UUID> set input 17
 These exist so that a refactor cannot quietly change what reaches a monitor. If the bytes change,
 the test fails and somebody has to say why in a commit message. The planned command for every
 fixture display and every enabled input is also committed under
-[`tests/testdata/argv/`](../tests/testdata/argv/README.md), written by the Go suite and asserted by
-the Rust one, so the two implementations are held to the same bytes.
+[`tests/testdata/argv/`](../tests/testdata/argv/README.md), frozen from the 0.x Go implementation
+and asserted by the Rust suite, so 1.0 is held to the bytes 0.x sent.
 
 Each backend also has a table pinning the argv its private argument builder produces for a mechanism
 and a value — the `vcp-input-source` invocation, and the one catalog value that does not fit in a
@@ -128,8 +124,8 @@ a command unforgeable.
 files only: every workspace member opts into the shared lints, one Rust release across
 `rust-toolchain.toml` and `rust-version`, one rust-common tag for every pin, `ci-result` needs every
 gate, no gate carries a flag that makes it pass on nothing, the release toolchain pins agree across
-the Makefile and both workflows, and `no_exec` above. Until the cutover the Go meta-tests under
-`test/` run beside them; `go test ./test/docs/` resolves every relative Markdown link and anchor.
+the Makefile and both workflows, `no_exec` above, and `doc_links`, which resolves every relative
+Markdown link and anchor (the `docs-links` pre-commit hook runs it on every commit).
 
 **Script tests.** The pre-commit script that holds the repository to a rule,
 `scripts/check-license-headers.sh`, and the release scripts are tested by shell scripts beside them
@@ -188,8 +184,7 @@ make verify-scripts                  # the shell tests of the hook and release s
 make check                           # everything pre-commit runs
 ```
 
-`make verify` also runs `verify-go` until the Go implementation is deleted. cargo-deny needs the
-network and runs as a pre-commit hook and in CI rather than in `make verify`.
+cargo-deny needs the network and runs as a pre-commit hook and in CI rather than in `make verify`.
 
 ## Hardware validation — for a human, by hand
 

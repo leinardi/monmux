@@ -16,14 +16,13 @@
 
 //! The supported-monitor catalog: the one place the bytes monmux sends to a monitor are decided.
 //!
-//! The catalog is written in `internal/catalog/models.yaml` and rendered by `catalog-gen` into
+//! The catalog is written in `catalog/models.yaml` and rendered by `catalog-gen` into
 //! `models_gen.rs`, which is committed and is what the binary compiles: the binary carries no
 //! catalog parser and reads no catalog file at run time, and no flag, configuration key or
-//! environment variable can introduce a value here. Edit the YAML, then run both
-//! `make go-generate` (which renders the Go table and the generated region of
-//! docs/compatibility.md) and `make catalog-generate` (which renders `models_gen.rs`), and commit
-//! every file they change: until the Rust cutover the two generators share the YAML, and tests fail
-//! the build if any rendering disagrees with it.
+//! environment variable can introduce a value here. Edit the YAML, then run
+//! `make catalog-generate` (which renders `models_gen.rs` and the generated region of
+//! docs/compatibility.md), and commit every file it changes: tests fail the build if either
+//! rendering disagrees with the YAML.
 //!
 //! The types enforce the fail-closed rule structurally. Every type here has private fields, so
 //! only this module and the generated table inside it can build one: an [`Operation`] is

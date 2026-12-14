@@ -20,19 +20,20 @@ issue #419 to that family:
 <https://github.com/rockowitz/ddcutil/issues/100#issuecomment-7070881098>.
 
 **Mitigation.** A value can only reach a monitor if it is written in the catalog next to evidence
-that someone tested it on that exact model. The catalog is `catalog/models.yaml`, rendered by `make
-catalog-generate` into the committed `src/catalog/models_gen.rs` that the binary compiles. That
-rendering is a development-time step, so the shipped binary has no catalog parser and reads no
-catalog file at run time; both files appear in the same diff, and a test fails the build if they
-disagree, so the bytes a reviewer approved are the bytes that ship. The generator refuses a file
-that leaves a product code or a value out rather than defaulting it to zero, refuses a key it does
-not know, and refuses a second YAML document, so no value reaches the generated catalog that the
-file did not spell out. `catalog::Operation` has fields private to the `catalog` module, which is
-the only code that builds one, so no value that is not in the catalog can exist as an operation at
-all, and there is no invalid or empty operation for a backend to be handed. The CLI accepts symbolic
-inputs only — a connector kind such as `dp` or `hdmi`, optionally numbered such as `hdmi2` — and has
-no flag that takes a VCP code or a raw value (requirement 9.5). An input nobody has tested on a
-model is not enabled for it, and asking for it is refused. The one documented way past that gate is
+that someone tested it on that exact model. The catalog is
+[`catalog/models.yaml`](../catalog/models.yaml), rendered by `make catalog-generate` into the
+committed `src/catalog/models_gen.rs` that the binary compiles. That rendering is a development-time
+step, so the shipped binary has no catalog parser and reads no catalog file at run time; both files
+appear in the same diff, and a test fails the build if they disagree, so the bytes a reviewer
+approved are the bytes that ship. The generator refuses a file that leaves a product code or a value
+out rather than defaulting it to zero, refuses a key it does not know, and refuses a second YAML
+document, so no value reaches the generated catalog that the file did not spell out.
+`catalog::Operation` has fields private to the `catalog` module, which is the only code that builds
+one, so no value that is not in the catalog can exist as an operation at all, and there is no
+invalid or empty operation for a backend to be handed. The CLI accepts symbolic inputs only — a
+connector kind such as `dp` or `hdmi`, optionally numbered such as `hdmi2` — and has no flag that
+takes a VCP code or a raw value (requirement 9.5). An input nobody has tested on a model is not
+enabled for it, and asking for it is refused. The one documented way past that gate is
 `--unsafe-model`, below, which still takes its value from the same compiled-in entry.
 
 ### Stale identity, and a bus that moved

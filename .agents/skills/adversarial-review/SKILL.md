@@ -23,11 +23,7 @@ finds nothing is only credible after you have actively tried to break the change
 and failed.
 
 This skill routes to the project's authorities rather than replacing them: `AGENTS.md`, the
-documentation, `rust-style-guide` and, until the Rust cutover deletes the Go code,
-`go-style-guide` own the rules. The repository holds both implementations until then
-(`AGENTS.md`, *Until the cutover*): review a Go change against the Go rows below and a Rust change
-against the Rust rows, and a change to one that the other should mirror (a catalog change, a refusal
-reason) against both.
+documentation and `rust-style-guide` own the rules.
 
 ## Hard rule: reviewing never writes to a monitor
 
@@ -63,30 +59,23 @@ are findings even when lint is green. Load only what the diff touches.
 | `src/backend/ddcutil`, `src/backend/m1ddc`, `src/backend/select.rs` | `docs/backends.md` | version floor, probes, permissions, quirks, `plan`/`execute` symmetry, last-moment re-verification, `Execution` mapped through `execution_outcome` |
 | `src/backend/exec`, `src/bin_support`, `src/main.rs`, `clippy.toml`, `meta/tests/no_exec.rs` | `docs/testing.md`, `AGENTS.md` (HARD RULE) | the four no-exec guard layers, `NotStarted` only for a refusal or a failed spawn |
 | `src/backend` (shared), `toolpath.rs`, `check.rs` | `docs/security.md`, `docs/backends.md` | tool-path trust check, shared code (`mod.rs`, `check.rs`, `toolpath.rs`, `display.rs`, `fake.rs`) uses no `ddcutil` or `m1ddc` item — `mod.rs` only declares those modules and `select.rs` alone picks one — doctor check wording |
-| `src/edid.rs`, `src/refusal.rs`, `src/config.rs` | `docs/architecture.md`, `docs/troubleshooting.md`, `docs/configuration.md` | as their Go rows below |
+| `src/edid.rs` | `docs/architecture.md`, `docs/security.md` | parser bounds, no raw EDID bytes retained, absent fields `None`, malformed input handling |
+| `src/refusal.rs` | `docs/troubleshooting.md` | every reason has a sentence and a documented fix, message ends with the footer |
+| `src/config.rs` | `docs/configuration.md` | three keys only, unknown and duplicate keys are an error, flag-over-file precedence |
 | `src/cli` (flags, output, `usage.rs`, `render/`), `tests/cli`, `tests/testdata/json` | `README.md`, `docs/troubleshooting.md`, `docs/json.md`, `docs/migration.md` | exit codes 0/1/2/64, redaction including the rejected-command-line path, `schemaVersion`, omitted-not-empty fields, `error` objects, a golden change as a contract change |
 | `meta/**` | the comment heading each test | a meta-test that can no longer fail is a finding (see below) |
-| any `**/*.go` (until the cutover) | the `go-style-guide` skill | style/lint rules golangci-lint enforces, build tags, the helpers to reuse |
-| `internal/catalog` | `docs/compatibility.md`, `docs/adding-a-monitor.md` | evidence for every enabled input, prose/code agreement, no new mechanism without a backend that implements it |
-| `internal/policy`, `internal/app` | `docs/architecture.md` | identify-before-write, single unambiguous candidate, refusal reason correctness, no I/O in policy |
-| `internal/backend/ddcutil`, `internal/backend/m1ddc` | `docs/backends.md` | version floor, probes, permissions, quirks, `Plan`/`Execute` symmetry, last-moment re-verification |
-| `internal/backend` (shared), `toolpath.go`, `check.go` | `docs/security.md`, `docs/backends.md` | tool-path trust check, no backend subpackage imports, doctor check wording |
-| `internal/edid` | `docs/architecture.md`, `docs/security.md` | parser bounds, no raw EDID bytes retained, malformed input handling |
-| `internal/refusal` | `docs/troubleshooting.md` | every reason has a sentence and a documented fix, message ends with the footer |
-| `internal/config`, `cmd/monmux` flags | `docs/configuration.md` | three keys only, unknown keys are an error, flag-over-file precedence |
-| `cmd/monmux` output, exit codes | `README.md`, `docs/troubleshooting.md`, `docs/json.md` | redaction by default, exit-code contract, read-only commands worded as diagnostics, JSON fields and the outcome/writeStatus pair |
 | tests or test infrastructure | `docs/testing.md` | no-exec enforcement, fake runner only, synthetic serials |
-| `test/**` meta-tests, `scripts/check-*.sh` and their `*.test.sh` | the comment heading each test | a meta-test that can no longer fail is a finding (see below) |
+| `scripts/check-*.sh` and their `*.test.sh` | the comment heading each test | a meta-test that can no longer fail is a finding (see below) |
 | release, packaging, CI: `.github/workflows/release.yaml`, `.mk/release.mk`, `packaging/`, `scripts/release-*.sh`, `scripts/render-cask.sh`, `scripts/previous-catalog.sh` | `docs/release.md`, `.github/`, `.mk/` | documented-but-unimplemented versus accidentally changed; every guarantee of `docs/release.md` kept (below) |
 
 A meta-test guards a claim about the repository rather than the product: every workspace member opts
 into the lints, one Rust release and one rust-common tag everywhere, `ci-result` needs every gate,
 no gate passes on nothing, the release pins agree (`meta/tests/`), no test can reach a process
-(`meta/tests/no_exec.rs`), every Markdown link resolves (`test/docs`, Go, until the cutover), the Go
-line and the golangci-lint pin agree (`test/toolchain`), and the licence-header and release scripts
-refuse what they say they refuse (their shell tests). Try to make the guarded thing go wrong and see
-whether the test still notices. A test that passes because its input is empty, its walk found no
-files, its allowlist entry outlived the line it excused, or its rule never ran is a false pass.
+(`meta/tests/no_exec.rs`), every Markdown link resolves (`meta/tests/doc_links.rs`), and the
+licence-header and release scripts refuse what they say they refuse (their shell tests). Try to make
+the guarded thing go wrong and see whether the test still notices. A test that passes because its
+input is empty, its walk found no files, its allowlist entry outlived the line it excused, or its
+rule never ran is a false pass.
 
 No matching document (bash, Makefile, plain YAML, Markdown)? Fall back to `AGENTS.md`, the
 invariants and passes below. **Same rigor** — an unmatched area is not a lighter
@@ -101,17 +90,15 @@ a diff:
 
 - **The `--unsafe-model` exception.** It is the only way past invariants 1 and 2: the EDID is not
   consulted and `write_enabled` is ignored (`Model::unsafe_operation`, reached from outside the
-  catalog only from the policy's assume branch; in Go, `Model.UnsafeOperation` from
-  `policy.assume`). It still refuses when no display is writable, refuses more than one
-  writable display with `multiple-candidates` (pin one with `--serial`), refuses an input the named
-  entry does not record (`input-not-enabled`), takes the value from the compiled-in catalog, and
-  still re-verifies at `execute`. No configuration key or environment variable can arm it. A second
-  caller of `unsafe_operation`, a non-flag way to set `Request::assume_model`, or an assume path
-  that picks among writable displays is critical.
+  catalog only from the policy's assume branch). It still refuses when no display is writable,
+  refuses more than one writable display with `multiple-candidates` (pin one with `--serial`),
+  refuses an input the named entry does not record (`input-not-enabled`), takes the value from the
+  compiled-in catalog, and still re-verifies at `execute`. No configuration key or environment
+  variable can arm it. A second caller of `unsafe_operation`, a non-flag way to set
+  `Request::assume_model`, or an assume path that picks among writable displays is critical.
 - **Catalog changes.** A new or edited entry in the catalog YAML carries evidence, and every
-  rendered file — `src/catalog/models_gen.rs`, the marked region of `docs/compatibility.md`, and
-  until the cutover `internal/catalog/models_gen.go` — was regenerated in the same commit, never
-  hand-edited.
+  rendered file — `src/catalog/models_gen.rs` and the marked region of `docs/compatibility.md` — was
+  regenerated in the same commit, never hand-edited.
 - **Re-verification.** Removing, caching, or short-circuiting the identity re-read in `execute`
   is critical.
 - **False promises.** A path that reports a refusal (exit `2`, "No DDC write was performed.")
@@ -121,13 +108,12 @@ a diff:
   `ExecuteError::Failed`, and only `NotStarted` (guard refusal, failed spawn) may become a refusal.
   "Not started" inferred from a missing exit code is critical. A retry loop around a failed write
   is a fallback.
-- **Exit 64 (Rust).** A rejected command line or an argument that names nothing (an input that is
-  not a connector, an unknown `--unsafe-model` or `catalog show` name) exits `64` before the
+- **Exit 64.** A rejected command line or an argument that names nothing (an input that is not a
+  connector, an unknown `--unsafe-model` or `catalog show` name) exits `64` before the
   configuration, the backend or the tool is touched. A `64` path that opened anything, or an
-  argument error reached after the backend was opened, is a finding; so is a usage error exiting
-  `1` or `2` — except when the error report itself cannot be written, which exits `1` as every
-  output failure does (`report_write_failure`). Until the cutover a Go change keeps the 0.x
-  contract, where a usage error exits `1`.
+  argument error reached after the backend was opened, is a finding; so is a usage error exiting `1`
+  or `2` — except when the error report itself cannot be written, which exits `1` as every output
+  failure does (`report_write_failure`).
 - **Redaction coverage.** Refusal messages, `info`, `doctor`, dry-run command rendering, error
   strings, JSON documents (serials omitted with `"redacted": true`, `handle` and `command` masked),
   and any new output. On a rejected command line `--show-serial` must not unmask anything, and the
@@ -137,13 +123,12 @@ a diff:
 - **Raw VCP and `plan`/`execute`.** A public `Operation` constructor, a settable value or a
   `From<u16>`, a mechanism parsed from user input, or any backend method that accepts a path, argv,
   or `Command` from a caller is critical.
-- **The JSON contract (Rust).** Every document carries `"schemaVersion": 1`; absent values are
-  omitted, never `""` or `0`; arrays are present; `error` is `{kind, message}`; the
-  `outcome`/`writeStatus` pairs and their exit codes are those of `docs/json.md`. A changed golden
-  under `tests/testdata/json/` without the matching `docs/json.md` and `docs/migration.md` change,
-  or a golden rewritten to make a failing test pass, is a finding: the GNOME extension copies
-  those files. A Go change keeps the 0.x documents, which carry no `schemaVersion`, until the
-  cutover.
+- **The JSON contract.** Every document carries `"schemaVersion": 1`; absent values are omitted,
+  never `""` or `0`; arrays are present; `error` is `{kind, message}`; the `outcome`/`writeStatus`
+  pairs and their exit codes are those of `docs/json.md`. A changed golden under
+  `tests/testdata/json/` without the matching `docs/json.md` and `docs/migration.md` change, or a
+  golden rewritten to make a failing test pass, is a finding: the GNOME extension copies those
+  files.
 - **The release pipeline.** `docs/release.md` is the list of guarantees: `require-ci-green`, the
   fresh audit required before the tag, builds in read-only jobs, provenance and a signed
   `release-manifest.json` before the tag push, a recovery that publishes only bytes the manifest
@@ -171,25 +156,19 @@ Review-only invariants that AGENTS.md states briefly or not at all:
   refusal under `cfg!(test)` or any `MONMUX_NO_EXEC`; `meta/tests/no_exec.rs` scanning `tests/`,
   `meta/`, `crates/`, `#[cfg(test)]` modules and doctests. A change that moves the runner into the
   library, adds a spawn site or an `#[expect(clippy::disallowed_methods)]`, narrows the scan, adds
-  an allowlist entry to it, or makes the guard read only `=1` is critical. Until the cutover the Go
-  guard is held to the same standard: the real runner refuses when `testing.Testing()` is true or
-  `MONMUX_NO_EXEC=1` is set, and a repo test fails if any `_test.go` imports `os/exec` or
-  references the real runner constructor — relaxing either, or a `//nolint` over it, is critical.
+  an allowlist entry to it, or makes the guard read only `=1` is critical.
 - **Layering holds.** `src/policy.rs` is pure decision logic with no I/O. `src/backend/mod.rs`
   declares the backend modules but uses no item of theirs. `src/edid.rs` carries no raw EDID bytes
   out of the parser. `src/app` orchestrates and never formats for the terminal; `src/cli` owns
   flags, output and exit codes. The library reads no environment variable and writes only to the
-  writers it was handed; `crates/catalog-gen` never depends on `monmux`. (Go: `internal/policy`,
-  `internal/backend`, `internal/edid`, `internal/app`, `cmd/monmux`, the same rules except the
-  environment one: the Go runner's guard reads `MONMUX_NO_EXEC`, and must.)
+  writers it was handed; `crates/catalog-gen` never depends on `monmux`.
 - **Only the OS-specific code is behind `cfg(target_os)`.** Everything else compiles and is tested
   on both. OS-independent logic — parsers especially — belongs outside it so it is unit-testable on
-  either host; logic moved behind it loses its Linux-side test coverage, say so. (Go: only the
-  backends carry build tags.)
+  either host; logic moved behind it loses its Linux-side test coverage, say so.
 - **Fixtures are synthetic.** Serials and UUIDs in `testdata/` come from the
   fixed allowlist a test enforces. A real serial in a fixture, a commit, or a
   doc example is critical.
-- **Every Rust, Go and shell file carries the Apache 2.0 header** from
+- **Every Rust and shell file carries the Apache 2.0 header** from
   `.idea/copyright/Apache_2_0.xml`.
 
 ## Adversarial passes
@@ -239,16 +218,11 @@ concrete failing input per candidate rather than asserting "looks fine".
   or `0` in a JSON document; an `#[expect]` whose reason restates the lint; a
   `pub` that widens an invariant-carrying type; a library function reading
   `std::env`.
-- **Go specifics (until the cutover):** catalog models are cloned for a reason — a returned `Model`
-  must share nothing with the compiled-in table; `uint8`/`uint16` truncation of
-  EDID fields; a wrap that stops `errors.AsType[*refusal.Refusal]` from
-  matching; shadowed errors; off-by-one in parser bounds checks.
-- **Unsafe override:** `--unsafe-model` with zero or two or more writable displays, a name not
-  in the catalog, an input the named entry does not record, and a dry run. Check that the
-  warning (`Decision::assumed` → `app::Options::on_assumed`; Go: `Decision.Assumed` →
-  `app.Options.OnAssumed`) is printed before anything is planned,
-  that a warning that cannot be printed stops the switch, and that an outcome after a failed
-  write still reports the bypass.
+- **Unsafe override:** `--unsafe-model` with zero or two or more writable displays, a name not in
+  the catalog, an input the named entry does not record, and a dry run. Check that the warning
+  (`Decision::assumed` → `app::Options::on_assumed`) is printed before anything is planned, that a
+  warning that cannot be printed stops the switch, and that an outcome after a failed write still
+  reports the bypass.
 - **Exit codes:** `0` sent, `2` refused with nothing written, `1` the tool ran
   and failed or the request could not be made, `64` the command line did not
   parse or an argument names nothing. Trace every new path to its `Exit`. A
@@ -256,7 +230,7 @@ concrete failing input per candidate rather than asserting "looks fine".
   write.
 - **Cross-OS:** does the change still compile for `aarch64-apple-darwin`? Does
   shared code reference a Linux-only symbol? Does a `select.rs` change leave the
-  `not(any(linux, macos))` arm wrong? (Go: `GOOS=darwin`, `select_other.go`.)
+  `not(any(linux, macos))` arm wrong?
 - **monmux test gaps:** a dropped refusal-reason check, a fixture with a real serial, a new
   refusal reason without a test, and a new catalog input without a
   planned-command test are findings.
@@ -290,24 +264,23 @@ intent was. If one exists, is the diff removing exactly what that line retires a
 
 ### (c) A new suppression has to show its work
 
-Any new `#[expect(...)]`, `//nolint:` or `# shellcheck disable=` is a standing decision to let a
-linter stay silent, and no hook counts them: the review is where one is accepted or not. An
-`#[allow]` is denied by the lints outright. So demand the attempt: for a complexity or length rule,
-was the obvious extraction tried and what broke? For `wrapcheck`, why is wrapping wrong here? For
-`varnamelen`, why does the name have to be short? A suppression whose reason comment restates the
-rule instead of explaining why the fix does not apply is a finding, and so is a suppression with no
-reason comment at all. The same holds for a lint relaxed in `[workspace.lints]`, an entry removed
-from `clippy.toml`'s bans, an ignore added to `deny.toml`, or a new exclusion in `.golangci.yaml` —
-and a setting that matches nothing in this repo (copied from another project) is a finding too.
+Any new `#[expect(...)]` or `# shellcheck disable=` is a standing decision to let a linter stay
+silent, and no hook counts them: the review is where one is accepted or not. An `#[allow]` is denied
+by the lints outright. So demand the attempt: for a complexity or length rule, was the obvious
+extraction tried and what broke? For `min_ident_chars`, why does the name have to be short? A
+suppression whose reason comment restates the rule instead of explaining why the fix does not apply
+is a finding, and so is a suppression with no reason comment at all. The same holds for a lint
+relaxed in `[workspace.lints]`, an entry removed from `clippy.toml`'s bans, or an ignore added to
+`deny.toml` — and a setting that matches nothing in this repo (copied from another project) is a
+finding too.
 
 ### (d) Cross-file duplication
 
-Before accepting a new helper, search for the one that already exists — in `src/**`, `crates/**`
-and `tests/cli/**` (until the cutover also `internal/**` and `cmd/**`), by *behaviour*, not by
-the name the author chose. The *Reuse before writing* tables in `rust-style-guide` and
-`go-style-guide` list the helpers that already exist (the tool-path trust check, refusals, doctor
-checks, redaction, catalog lookups, the fakes). Two implementations of the same rule drift apart,
-and the one the reviewer did not read is the one that keeps the bug.
+Before accepting a new helper, search for the one that already exists — in `src/**`, `crates/**` and
+`tests/cli/**`, by *behaviour*, not by the name the author chose. The *Reuse before writing* table
+in `rust-style-guide` lists the helpers that already exist (the tool-path trust check, refusals,
+doctor checks, redaction, catalog lookups, the fakes). Two implementations of the same rule drift
+apart, and the one the reviewer did not read is the one that keeps the bug.
 
 ### (e) Docs drift
 
@@ -330,21 +303,18 @@ implements, and so is a default in the docs that differs from the code.
 ## Gates
 
 Do not re-run the repository's gates (`make verify`, `make verify-rust`, `cargo test`, `make check`,
-`make audit-deps`, `make verify-scripts`, and until the cutover `make go-test`, `make go-vet` and
-the `*-cross` targets). The implementer is expected to run them and CI
-runs them again, but do not assume either happened: report the verification evidence you actually
-have (under adversarial-review-loop, `verification.txt` when supplied, which is the implementer's
-claim and not proof; when invoked directly, the CI status or gate output in the PR or session) and
-what is missing, such as a backend or shared-file change with no cross-OS lint reported (the
-`aarch64-apple-darwin` clippy run, or CI's `rust-macos`).
-Judge what is missing against `AGENTS.md`'s *Validation matrix*: every changed path owes the checks
-its row names. A failure in that evidence caused by the change is a confirmed finding. Never say
-that a check you did not see passed, and a skipped test (`SKIP` in `-v` output) is not a pass. When
-invoked directly, one focused test (`MONMUX_NO_EXEC=1 cargo test --workspace --locked <name>`, or
-`go test ./internal/<pkg> -run <Name>` until the cutover) may be run to confirm a single suspected
-finding, never a full suite or gate; the suite executes no external binary. A
-candidate that is neither reproduced nor traced end to end is dropped: a vague "consider" is not a
-finding.
+`make audit-deps`, `make verify-scripts`). The implementer is expected to run them and CI runs them
+again, but do not assume either happened: report the verification evidence you actually have (under
+adversarial-review-loop, `verification.txt` when supplied, which is the implementer's claim and not
+proof; when invoked directly, the CI status or gate output in the PR or session) and what is
+missing, such as a backend or shared-file change with no cross-OS lint reported (the
+`aarch64-apple-darwin` clippy run, or CI's `rust-macos`). Judge what is missing against
+`AGENTS.md`'s *Validation matrix*: every changed path owes the checks its row names. A failure in
+that evidence caused by the change is a confirmed finding. Never say that a check you did not see
+passed, and a skipped test (`SKIP` in `-v` output) is not a pass. When invoked directly, one focused
+test (`MONMUX_NO_EXEC=1 cargo test --workspace --locked <name>`) may be run to confirm a single
+suspected finding, never a full suite or gate; the suite executes no external binary. A candidate
+that is neither reproduced nor traced end to end is dropped: a vague "consider" is not a finding.
 
 Hardware behaviour is never something you run. A finding that can only be settled on real
 hardware gets the exact command for the human to run and is marked unresolved.

@@ -117,8 +117,8 @@ fn models_in_catalog_order_are_accepted() {
 fn the_smallest_valid_catalog_renders() {
     let rendered = generate(&valid()).expect("a valid catalog");
     for want in [
-        "//! Generated - do not edit; edit internal/catalog/models.yaml, then run both\n//! `make go-generate`",
-        "and `make catalog-generate`\n//! (this file), and commit everything they change.",
+        "//! Generated - do not edit; edit catalog/models.yaml, then run `make catalog-generate`, which\n",
+        "the generated region of `docs/compatibility.md`, and commit both.",
         "pub(super) static MODELS: &[Model] = &[",
         "        name: \"TEST-1\",",
         "Identity { manufacturer: \"ACM\", product_code: 0x0001, model_name: None },",

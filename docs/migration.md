@@ -166,9 +166,9 @@ things changed in how it is read:
 
 | What | 0.x | 1.0 |
 | --- | --- | --- |
-| The catalog file | `internal/catalog/models.yaml` | `catalog/models.yaml` |
+| The catalog file | `internal/catalog/models.yaml` | [`catalog/models.yaml`](../catalog/models.yaml) |
 | Regenerating it | `make go-generate` | `make catalog-generate` |
-| What the binary compiles | `internal/catalog/models_gen.go` | `src/catalog/models_gen.rs` |
+| What the binary compiles | `internal/catalog/models_gen.go` | [`src/catalog/models_gen.rs`](../src/catalog/models_gen.rs) |
 | The generated region of [compatibility.md](compatibility.md) | rendered by `make go-generate` | rendered by `make catalog-generate` |
 | Every check before a push | `make verify` | `make verify` |
 | The style rules | `.agents/skills/go-style-guide/SKILL.md` | [`.agents/skills/rust-style-guide/SKILL.md`](../.agents/skills/rust-style-guide/SKILL.md) |

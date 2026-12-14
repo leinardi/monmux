@@ -25,7 +25,7 @@ Any HTML comment will be stripped when the markdown is rendered, so you don't ne
 
 ## Monitor writes
 
-- [ ] If this changes `internal/catalog/models.yaml`, the evidence is in the entry, and the Summary
+- [ ] If this changes `catalog/models.yaml`, the evidence is in the entry, and the Summary
   above says which model and which input it enables
 - [ ] If this enables a model, the Summary closes its `Help verify` issue (`Closes #N`); if it
   records a new model or changes a recorded value, the Summary says so, so the model's issue can be

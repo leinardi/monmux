@@ -89,12 +89,9 @@ of your change. Three rules:
 Implementing a new mechanism means: a variant of `Mechanism` in `src/catalog/mod.rs`, its copy in
 the generator (`crates/catalog-gen`) that lets the catalog file spell it, the planner code in each
 backend that supports it, the list of implemented mechanisms each backend hands to
-`validate_operation`, and a golden test pinning the exact arguments it produces. The enum is
-closed and every `match` on it names every variant, so the compiler lists the places a new one has
-to be handled. (Until the Rust cutover the Go generator reads the same file and refuses a mechanism
-or a kind it does not know, so `internal/catalog` and its generator, or
-`internal/catalog/internal/input` for a kind, change too; the compiler cannot point at those: see
-[AGENTS.md](../AGENTS.md#until-the-cutover).)
+`validate_operation`, and a golden test pinning the exact arguments it produces. The enum is closed
+and every `match` on it names every variant, so the compiler lists the places a new one has to be
+handled.
 
 A new connector **kind** works the same way. The kinds are a closed list in `crates/monmux-input`,
 and a monitor whose input is not one of them needs a Rust change there — added together with the
@@ -152,16 +149,14 @@ entry into a write-enabled one: add the identities you collected in step 1, set
 
 ## 5. Add the catalog entry
 
-The catalog is `catalog/models.yaml`. (Until the Rust cutover it is still at
-`internal/catalog/models.yaml`, and `make go-generate` renders it: see
-[AGENTS.md](../AGENTS.md#until-the-cutover).) Add your entry to the `models:` list, in the place
-the list's order puts it: the write-enabled models first, then by vendor, then by model name, both
-compared without regard to case. The generator refuses a file written any other way and names the
-two entries to swap, so a new model lands next to its family rather than at the end of the file, and
-the table in [compatibility.md](compatibility.md) — which is rendered in file order — reads the same
-way. The file's two section banners and its vendor headings follow from that order and are comments,
-which nothing checks: put your entry under the right heading, and add a heading if you are the first
-model of a vendor.
+The catalog is [`catalog/models.yaml`](../catalog/models.yaml). Add your entry to the `models:`
+list, in the place the list's order puts it: the write-enabled models first, then by vendor, then by
+model name, both compared without regard to case. The generator refuses a file written any other way
+and names the two entries to swap, so a new model lands next to its family rather than at the end of
+the file, and the table in [compatibility.md](compatibility.md) — which is rendered in file order —
+reads the same way. The file's two section banners and its vendor headings follow from that order
+and are comments, which nothing checks: put your entry under the right heading, and add a heading if
+you are the first model of a vendor.
 
 ```yaml
 - name: MODEL-NAME
@@ -232,10 +227,6 @@ Then re-render the Rust the binary actually compiles, and the document, and comm
 ```sh
 make catalog-generate
 ```
-
-(Until the Rust cutover `make catalog-generate` writes only `src/catalog/models_gen.rs`: run
-`make go-generate` too, which renders `internal/catalog/models_gen.go` and the document, and commit
-all four files: see [AGENTS.md](../AGENTS.md#until-the-cutover).)
 
 `src/catalog/models_gen.rs` and the marked region of [compatibility.md](compatibility.md) are
 generated and must never be edited by hand; the drift tests in
@@ -328,7 +319,8 @@ A disabled entry is not a lesser contribution. It is the thing that stops the ne
 - [ ] Evidence recorded per input: date, OS, backend, command, and what the monitor did — in both
   directions.
 - [ ] Every value you tested yourself; nothing enabled on somebody else's say-so.
-- [ ] Catalog entry added to `models.yaml`, with `sources` naming where the values came from.
+- [ ] Catalog entry added to [`catalog/models.yaml`](../catalog/models.yaml), with `sources` naming
+  where the values came from.
 - [ ] `make catalog-generate` run, and everything it rewrote — `models_gen.rs` and
   `compatibility.md` — committed alongside the YAML.
 - [ ] Any new fixture sanitized, and `make verify` passing.
