@@ -607,7 +607,7 @@ jobs:
         run: make rust-doc
 
       - name: Set up cargo-deny
-        uses: leinardi/gh-composite-actions/setup-cargo-deny@addc113a34e0a96ca2e08218380fdecad2fdd230 # v1.4.2
+        uses: leinardi/gh-composite-actions/setup-cargo-deny@afcd16f8fe665f22c531cc07514face44b5fc3be # v1.4.3
 
       - name: Check dependencies with cargo-deny
         run: make rust-deny
@@ -685,7 +685,7 @@ jobs:
       # The versions and x86_64 digests the Makefile pins (meta/tests/release_pins.rs), as the
       # release.
       - name: Set up cargo-zigbuild
-        uses: leinardi/gh-composite-actions/setup-zigbuild@addc113a34e0a96ca2e08218380fdecad2fdd230 # v1.4.2
+        uses: leinardi/gh-composite-actions/setup-zigbuild@afcd16f8fe665f22c531cc07514face44b5fc3be # v1.4.3
         with:
           zig-version: 0.17.0
           cargo-zigbuild-version: 0.24.0
