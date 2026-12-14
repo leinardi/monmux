@@ -23,6 +23,8 @@ allow = [
     # encoding_rs, (Apache-2.0 OR MIT) AND BSD-3-Clause: through serde-saphyr under repo-meta, in the
     # meta crate's graph only.
     "BSD-3-Clause",
+    # unicode-ident, (MIT OR Apache-2.0) AND Unicode-3.0: through proc-macro2 under thiserror-impl.
+    "Unicode-3.0",
 ]
 confidence-threshold = 0.9
 

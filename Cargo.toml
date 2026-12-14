@@ -61,6 +61,10 @@ publish = false
 [lints]
 workspace = true
 
+[dependencies]
+# The error types: a refusal, a process that could not start.
+thiserror = "2.0.18"
+
 [profile.release]
 lto = true
 codegen-units = 1
