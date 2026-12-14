@@ -63,6 +63,32 @@ Libraries:
 - thiserror 2, serde and serde_json, YAML through config-layer.
 - No tokio, no tracing: monmux runs one short-lived command at a time.
 
+The catalog generator (phase 4):
+
+- **`catalog-gen` reads `models.yaml` with serde derive and serde-saphyr directly**, at the
+  version and with the options config-layer uses (strict booleans, YAML 1.1 octal, duplicate keys
+  refused), rather than through config-layer's untyped tree. The catalog is a typed nested document
+  (models holding identities, inputs and evidence), not a flat set of keys with layered sources:
+  `#[serde(deny_unknown_fields)]` on every struct gives the same strictness, and the generator's
+  own rules then run over typed values. A value the file may leave out is an `Option`, so
+  validation can name what is missing; an optional text key (`caveat`, `reason`) is read through
+  a visitor that keeps "absent", "written but not text" and "text" apart.
+- **Parse, validate, render.** `catalog_gen::validate` turns the document as written into a
+  catalog in which every value is present and every mechanism, grade and input name is typed, so
+  the renderers have no failure left: an unknown mechanism or a missing byte cannot reach them.
+- **The generated table carries `#[rustfmt::skip]`.** Its layout is the renderer's (one field per
+  line, one fingerprint per line), so the committed file depends on the catalog alone and not on
+  rustfmt's width heuristics; `cargo fmt --check` still runs over it and the rest of the file is
+  already formatted. Go's generator ran gofmt instead, which a Rust test cannot do without a
+  process.
+- **The two binaries return their failure from `main`.** Their logic is
+  `catalog_gen::cli::{catalog_gen, relnotes}`, tested as functions; `main` only wires the real
+  arguments and handles. No file under `crates/` may name `std::process` (the no-exec scan), so
+  a failure ends the process through `main`'s `Result`: exit 1 and the message on stderr.
+- **`monmux` dev-depends on `catalog-gen`**, never the reverse: the catalog's tests compare
+  the mechanisms and grades with the generator's copies, the counterpart of Go's
+  `TestGeneratorKnowsEveryGrade`.
+
 ## Branch and commit rules
 
 - Branch `rust` off `main`; the work of each phase lands through a pull request into `rust`
@@ -173,7 +199,13 @@ the error kind and the argument's name, never from the values.
 - At the cutover the YAML moves to `catalog/models.yaml` and the Rust generator takes over the
   region, in the same commit as the Go deletion.
 - `relnotes` reads the previous release's catalog at either path; with a predecessor tag that has
-  neither, it fails rather than diffing against nothing.
+  neither, it fails rather than diffing against nothing. `scripts/previous-catalog.sh <tag>`
+  prints that baseline (the new path first, then the old one, read from the repository root).
+  Only `--first-release` prints the empty catalog, and it fails once any `vX.Y.Z` tag exists: an
+  empty or missing tag is a usage error, never a quiet empty baseline. Phase 8 wires it into the
+  release.
+- `make catalog-generate` rewrites `src/catalog/models_gen.rs`; `make catalog-check` fails when it
+  is stale. The drift test in `crates/catalog-gen/tests/drift.rs` holds both outputs to the YAML.
 
 ## Phases
 
@@ -247,6 +279,97 @@ gets a row here. Phase 1 ports no Go test: the meta-tests it adds are new.
 | `config.TestLoadFromNamesTheFileItCouldNotUse` | `config::tests::an_unusable_file_is_named` | 3 |
 | `config.TestPathFollowsTheConfigurationHome` | `config::tests::the_path_follows_the_configuration_home` | 3 |
 | `config.TestLoadReadsTheFileFromTheConfigurationHome` | `config::tests::the_file_is_read_from_the_configuration_home` | 3 |
+| `catalog.TestWriteEnabledModelsHaveAtLeastOneIdentity` | `catalog::tests::write_enabled_models_have_at_least_one_identity` | 4 |
+| `catalog.TestIdentitiesAreUniqueAcrossModels` | `catalog::tests::identities_are_unique_across_models` | 4 |
+| `catalog.TestEveryInputOfAWriteEnabledModelHasEvidence` | `catalog::tests::every_input_of_a_write_enabled_model_has_evidence` | 4 |
+| `catalog.TestEveryInputOfAWriteEnabledModelIsVerified` | `catalog::tests::every_input_of_a_write_enabled_model_is_verified` | 4 |
+| `catalog.TestEveryRecordedInputCarriesAKnownGrade` | None: `Grade` is a closed enum, so the table cannot name another grade | 4 |
+| `catalog.TestEveryModelCarriesANote` | `catalog::tests::every_model_carries_a_note` | 4 |
+| `catalog.TestEveryRefusedIdentityGivesAReason` | `catalog::tests::every_refused_identity_gives_a_reason` | 4 |
+| `catalog.TestDisabledModelsNeverMatch` | `catalog::tests::disabled_models_never_match` | 4 |
+| `catalog.TestDisabledModelsEnableNoInput` | `catalog::tests::disabled_models_enable_no_input` | 4 |
+| `catalog.TestZeroOperationIsInvalid` | None: `Operation` has no zero value; a lookup that finds nothing writable returns `None` | 4 |
+| `catalog.TestEveryRecordedInputParses` | `catalog::tests::every_recorded_input_prints_back_as_itself` | 4 |
+| `catalog.TestNoModelMixesBareAndNumberedPorts` | `catalog::tests::no_model_mixes_bare_and_numbered_ports` | 4 |
+| `catalog.TestKnownInputsIsTheOrderedUnion` | `catalog::tests::known_inputs_is_the_ordered_union` | 4 |
+| `catalog.TestEveryRecordedInputUsesAnImplementedMechanism` | None: `Mechanism` is a closed enum, so the table cannot name another mechanism | 4 |
+| `catalog.TestReturnedModelsCannotMutateTheCatalog` | None: the catalog is immutable static data; lookups hand out shared references | 4 |
+| `catalog.TestTestedModelIsWriteEnabledForItsVerifiedInputs` | `catalog::tests::the_tested_model_is_write_enabled_for_its_verified_inputs` | 4 |
+| `catalog.TestBothIdentitiesOfTheTestedModelMatchIt` | `catalog::tests::both_identities_of_the_tested_model_match_it` | 4 |
+| `catalog.TestMatchReportsUnknownMonitors` | `catalog::tests::unknown_monitors_match_nothing` | 4 |
+| `catalog.TestMatchIgnoresSerials` | `catalog::tests::matching_ignores_serials` | 4 |
+| `catalog.TestMatchIgnoresTheModelNameWhereNoIdentityPinsOne` | `catalog::tests::matching_ignores_the_model_name_where_no_identity_pins_one` | 4 |
+| `catalog.TestParseInput` | `catalog::tests::input_names_parse_by_the_grammar` | 4 |
+| `catalog.TestLabelsDeriveFromTheParts` | None: the catalog has no input type of its own; `monmux_input::tests::labels_derive_from_the_parts` and `every_kind_has_its_own_label` (phase 3) | 4 |
+| `catalog.TestAnUnparseableNameLabelsAsItself` | None: an input is a parsed `Name`; there is no unparseable one to label | 4 |
+| `catalog.TestFindAcceptsBothSeparatorsInAnyCase` | `catalog::tests::find_accepts_both_separators_in_any_case` | 4 |
+| `catalog.TestFindRefusesWhatIsNotAModelName` | `catalog::tests::find_refuses_what_is_not_a_model_name` | 4 |
+| `catalog.TestModelNamesAreUniqueAcrossTheCatalog` | `catalog::tests::model_names_are_unique_across_the_catalog` | 4 |
+| `catalog.TestFoundModelsCannotMutateTheCatalog` | None: the catalog is immutable static data; `find` hands out a shared reference | 4 |
+| `catalog.TestUnsafeOperationAnswersWhereOperationRefuses` | `catalog::tests::unsafe_operation_answers_where_operation_refuses` | 4 |
+| `catalog.TestUnsafeOperationRefusesAnInputTheModelDoesNotRecord` | `catalog::tests::unsafe_operation_refuses_an_input_the_model_does_not_record` | 4 |
+| `catalog.TestUnsafeOperationMatchesOperationOnAWriteEnabledModel` | `catalog::tests::unsafe_operation_matches_operation_on_a_write_enabled_model` | 4 |
+| `catalog.TestTheG95NCIsEnabledInEveryCapturedLayout` | `catalog::tests::the_g95nc_is_enabled_in_every_captured_layout` | 4 |
+| `catalog.TestMatchInRefusesAnAmbiguousCatalog` | `catalog::tests::an_ambiguous_catalog_names_no_model` | 4 |
+| `catalog.TestMatchInStillResolvesAUniqueIdentity` | `catalog::tests::a_unique_identity_still_resolves` | 4 |
+| `catalog.TestSharedProductCodeIsDisambiguatedByModelName` | `catalog::tests::a_shared_product_code_is_told_apart_by_the_model_name` | 4 |
+| `catalog.TestAPinnedNameMatchesTheSameStringFromEitherBackend` | `catalog::tests::a_pinned_name_matches_the_same_string_from_either_backend` | 4 |
+| `catalog.TestUnknownMechanismYieldsNoOperation` | None: `Mechanism` is a closed enum; an unknown one is unrepresentable | 4 |
+| `catalog.TestRecordedInputsSortByKindThenPort` | `catalog::tests::recorded_inputs_are_in_listing_order` | 4 |
+| `catalog.TestCompareInputsIsTotalEvenForNamesThatDoNotParse` | None: inputs are parsed `Name`s with a derived total order | 4 |
+| `catalog.TestARefusedIdentityMatchesAndIsRefused` | `catalog::tests::a_refused_identity_matches_and_is_refused` | 4 |
+| `catalog.TestARefusedIdentityClaimedTwiceIsAmbiguous` | `catalog::tests::a_refused_identity_claimed_twice_is_ambiguous` | 4 |
+| `catalog.TestRefusedIdentitiesAreClonedWithTheModel` | None: the catalog is immutable static data | 4 |
+| `catalog.TestGeneratedCatalogMatchesTheYAML` | `crates/catalog-gen/tests/drift.rs`: `the_generated_catalog_matches_the_yaml` | 4 |
+| `catalog.TestCompatibilityDocumentMatchesTheGenerator` | `crates/catalog-gen/tests/drift.rs`: `the_compatibility_document_matches_the_renderer` | 4 |
+| `catalog.TestGeneratorKnowsEveryGrade` | `catalog::tests::the_generator_knows_every_grade` | 4 |
+| `catalog.TestGeneratorKnowsEveryMechanism` | `catalog::tests::the_generator_knows_every_mechanism` | 4 |
+| `catalog.TestCompatibilityDocumentMatchesTheCatalog` | `catalog::tests::compatibility::the_compatibility_document_matches_the_catalog` | 4 |
+| `catalog.TestCompatibilityDocumentCarriesEveryNoteAndSource` | `catalog::tests::compatibility::the_compatibility_document_carries_every_note_and_source` | 4 |
+| `generate.TestModelsInCatalogOrderAreAccepted` | `catalog_gen::tests::generate::models_in_catalog_order_are_accepted` | 4 |
+| `generate.TestTheSmallestValidCatalogRenders` | `catalog_gen::tests::generate::the_smallest_valid_catalog_renders` | 4 |
+| `generate.TestInvalidCatalogsAreRejected` | `catalog_gen::tests::generate::invalid_catalogs_are_rejected` | 4 |
+| `generate.TestAValueWiderThanAByteRendersInFull` | `catalog_gen::tests::generate::a_value_wider_than_a_byte_renders_in_full` | 4 |
+| `generate.TestInvalidEvidenceIsRejected` | `catalog_gen::tests::generate::invalid_evidence_is_rejected` | 4 |
+| `generate.TestPinnedModelNamesMayShareAProductCode` | `catalog_gen::tests::generate::pinned_model_names_may_share_a_product_code` | 4 |
+| `generate.TestAnUnpinnedIdentityRendersNoModelName` | `catalog_gen::tests::generate::an_unpinned_identity_renders_no_model_name` | 4 |
+| `generate.TestDocumentMarkersAroundOneDocumentAreFine` | `catalog_gen::tests::generate::document_markers_around_one_document_are_fine` | 4 |
+| `generate.TestRenderRefusesADocumentItCannotTrust` | `catalog_gen::tests::generate::validation_refuses_a_document_it_cannot_trust` | 4 |
+| `generate.TestInputsRenderInCatalogOrderWhateverTheFileSays` | `catalog_gen::tests::generate::inputs_render_in_catalog_order_whatever_the_file_says` | 4 |
+| `generate.TestAnUnmatchableModelRendersNilIdentities` | `catalog_gen::tests::generate::an_unmatchable_model_renders_no_identity` | 4 |
+| `generate.TestTheRenderedCatalogIsAlreadyFormatted` | `catalog_gen::tests::generate::the_rendered_table_is_exempt_from_rustfmt` | 4 |
+| `generate.TestACaveatIsRenderedOnlyWhereItIsWritten` | `catalog_gen::tests::generate::a_caveat_is_rendered_only_where_it_is_written` | 4 |
+| `generate.TestABadCaveatIsRejected` | `catalog_gen::tests::generate::a_bad_caveat_is_rejected` | 4 |
+| `generate.TestACaveatAtTheLimitIsAccepted` | `catalog_gen::tests::generate::a_caveat_at_the_limit_is_accepted` | 4 |
+| `generate.TestARefusedIdentityRendersWithItsReason` | `catalog_gen::tests::generate::a_refused_identity_renders_with_its_reason` | 4 |
+| `generate.TestARefusedIdentityIsRefusedByWhereItIsWritten` | `catalog_gen::tests::generate::a_refused_identity_is_refused_by_where_it_is_written` | 4 |
+| `generate.TestABadRefusedIdentityIsRejected` | `catalog_gen::tests::generate::a_bad_refused_identity_is_rejected` | 4 |
+| `generate.TestARefusalReasonAtTheLimitIsAccepted` | `catalog_gen::tests::generate::a_refusal_reason_at_the_limit_is_accepted` | 4 |
+| `generate.TestRenderEvidenceComposesOneSentencePerGrade` | `catalog_gen::tests::generate::the_evidence_composes_one_sentence_per_grade` | 4 |
+| `generate.TestRenderEvidenceRefusesWhatItCannotName` | None: only a validated catalog is rendered, where an unknown mechanism or grade is unrepresentable | 4 |
+| `generate.TestGenerateDocumentKeepsEveryByteOutsideTheMarkers` | `catalog_gen::tests::render_doc::every_byte_outside_the_markers_is_kept` | 4 |
+| `generate.TestGenerateDocumentIsIdempotent` | `catalog_gen::tests::render_doc::a_second_run_changes_nothing` | 4 |
+| `generate.TestGenerateDocumentAutolinksBareURLsOnly` | `catalog_gen::tests::render_doc::bare_urls_only_are_autolinked` | 4 |
+| `generate.TestGenerateDocumentAutolinksAURLFollowedByProse` | `catalog_gen::tests::render_doc::a_url_followed_by_prose_is_autolinked` | 4 |
+| `generate.TestRenderDocumentOrdersModelsAndInputs` | `catalog_gen::tests::render_doc::models_and_inputs_are_in_catalog_order` | 4 |
+| `generate.TestRenderDocumentNamesTheAbsenceOfAnIdentity` | `catalog_gen::tests::render_doc::the_absence_of_an_identity_is_named` | 4 |
+| `generate.TestGenerateDocumentRefusesADocumentItCannotSplice` | `catalog_gen::tests::render_doc::a_document_without_one_region_is_left_alone` | 4 |
+| `generate.TestRenderDocumentRefusesAMarkerInCatalogText` | `catalog_gen::tests::render_doc::a_marker_in_catalog_text_is_refused` | 4 |
+| `generate.TestRenderDocumentValidatesBeforeItRenders` | `catalog_gen::tests::render_doc::the_document_is_validated_before_it_renders` | 4 |
+| `generate.TestRenderDocumentListsCaveatsBetweenNotesAndSources` | `catalog_gen::tests::render_doc::caveats_are_listed_between_notes_and_sources` | 4 |
+| `generate.TestRenderDocumentMarksAndExplainsARefusedIdentity` | `catalog_gen::tests::render_doc::a_refused_identity_is_marked_and_explained` | 4 |
+| `relnotes.TestReleaseNotesNameEveryEnablingChange` | `catalog_gen::tests::relnotes::every_enabling_change_is_named` | 4 |
+| `relnotes.TestAnUnchangedCatalogSaysSo` | `catalog_gen::tests::relnotes::an_unchanged_catalog_says_so` | 4 |
+| `relnotes.TestTheFirstReleaseComparesAgainstAnEmptyCatalog` | `catalog_gen::tests::relnotes::the_first_release_compares_against_an_empty_catalog` | 4 |
+| `relnotes.TestTakingSomethingAwayIsNotAnEnablingChange` | `catalog_gen::tests::relnotes::taking_something_away_is_not_an_enabling_change` | 4 |
+| `relnotes.TestARecordedInputIsEnablingBecauseOfTheOverride` | `catalog_gen::tests::relnotes::a_recorded_input_is_enabling_because_of_the_override` | 4 |
+| `relnotes.TestAnInputAddedWhileTheModelWasDisabledIsStillReported` | `catalog_gen::tests::relnotes::an_input_added_while_the_model_was_disabled_is_still_reported` | 4 |
+| `relnotes.TestAValueChangedOnARecordedInputIsEnabling` | `catalog_gen::tests::relnotes::a_value_changed_on_a_recorded_input_is_enabling` | 4 |
+| `relnotes.TestRecordKeepingChangesAreReportedWithoutEnablingAnything` | `catalog_gen::tests::relnotes::record_keeping_changes_are_reported_without_enabling_anything` | 4 |
+| `relnotes.TestInputsAreListedInCatalogOrder` | `catalog_gen::tests::relnotes::inputs_are_listed_in_catalog_order` | 4 |
+| `relnotes.TestRunNeedsTwoCatalogFiles` | `catalog_gen::tests::relnotes::two_catalog_files_are_needed` | 4 |
+| `relnotes.TestRunReportsAMalformedCatalog` | `catalog_gen::tests::relnotes::a_malformed_catalog_is_reported` | 4 |
+| `relnotes.TestIdentityTransitionsAreEnablingOnlyWhenTheyAllowAWrite` | `catalog_gen::tests::relnotes::identity_transitions_are_enabling_only_when_they_allow_a_write` | 4 |
 
 ## Deliberate differences
 
@@ -284,6 +407,31 @@ The leaves (phase 3):
   it as given. Neither set is an error naming both.
 - **`Refusal` is matched, not unwrapped**: Go's `refusal.Is` searched an error chain; Rust code
   returns the typed `Refusal` and matches on `reason`.
+
+The catalog (phase 4):
+
+- **A lookup hands out a shared reference into static data, never a copy.** Go's `Match`, `Find`
+  and `Models` cloned every entry so a caller could not alter the compiled-in catalog; the Rust
+  catalog is a `static` table of private-field types, immutable by construction. `Match::Exact`
+  carries the model; `Match::None` and `Match::Ambiguous` carry none, where Go returned a zero
+  `Model` the caller had to ignore.
+- **There is no invalid `Operation`.** Go's zero `Operation` was invalid and every backend had to
+  reject it; `Model::operation` and `Model::unsafe_operation` return `Option<Operation>`, and a
+  `Mechanism` outside the closed enum cannot be written down, in the catalog or anywhere else.
+- **`write_enabled` takes only `true` or `false`.** yaml.v3 also read YAML 1.1's `yes`, `on`, `no`
+  and `off` (and `y`, `n`) into a typed boolean; serde-saphyr's strict booleans refuse them as a
+  malformed file. It accepts `true` and `false` in any case (`tRuE`), which yaml.v3 refused. The
+  committed catalog writes `true` and `false` only.
+- **Problems are listed one per line** under "the catalog breaks its rules", each the rule's
+  summary and the entry, without Go's `generate:` prefix; a malformed file is reported with
+  serde-saphyr's line and column.
+- **`relnotes` takes `--previous` and `--status`**, where Go's flag package took `-previous` and
+  `-status`; the release workflow moves to the Rust binary in phase 8. Both binaries exit 1 with
+  `Error: <message>` on stderr for any failure, a usage error included (Go's flag package exited 2
+  for an unknown flag).
+- **`catalog-gen` has no `-doc` flag** until the cutover: the Go generator writes the region of
+  docs/compatibility.md, and the Rust renderer of it is only compared, byte for byte, by the parity
+  test.
 
 Recorded as each phase lands; the planned ones are those of the
 [JSON 1.0 contract](#the-json-10-contract), exit 64, `completion` becoming `completions <shell>`,

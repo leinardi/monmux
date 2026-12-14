@@ -25,7 +25,7 @@ use repo_meta::workspace::lint_opt_in;
 use repo_meta::{Repo, report, strings};
 
 /// The members, in order: a new crate is added to this list by the change that brings it in.
-const MEMBERS: &[&str] = &[".", "crates/monmux-input", "meta"];
+const MEMBERS: &[&str] = &[".", "crates/catalog-gen", "crates/monmux-input", "meta"];
 
 #[test]
 fn every_workspace_member_opts_into_the_workspace_lints() {
@@ -49,10 +49,12 @@ fn copy_problems(root: &str, member: &str) -> Vec<String> {
     };
     write("Cargo.toml", root);
     write("meta/Cargo.toml", member);
-    write(
+    for crate_manifest in [
+        "crates/catalog-gen/Cargo.toml",
         "crates/monmux-input/Cargo.toml",
-        &meta::repo().read("crates/monmux-input/Cargo.toml"),
-    );
+    ] {
+        write(crate_manifest, &meta::repo().read(crate_manifest));
+    }
     strings(&lint_opt_in(&Repo::new(directory.path()), Some(MEMBERS)))
 }
 
@@ -79,7 +81,7 @@ fn lint_opt_in_rejects_each_escape() {
             "a glob member",
             edited(
                 &root,
-                "members = [\".\", \"crates/monmux-input\", \"meta\"]",
+                "members = [\".\", \"crates/catalog-gen\", \"crates/monmux-input\", \"meta\"]",
                 "members = [\".\", \"crates/*\", \"meta\"]",
             ),
             member.clone(),
