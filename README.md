@@ -137,6 +137,7 @@ make:
 git clone https://github.com/leinardi/monmux.git
 cd monmux
 make rust-dist        # writes dist/monmux, stamped with the version git describe gives
+install -m 0755 dist/monmux ~/.local/bin/monmux   # or any other directory on your PATH
 ```
 
 ### Upgrading from 0.x

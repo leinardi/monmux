@@ -935,7 +935,12 @@ The catalog's new home, `catalog/models.yaml`, and `make catalog-generate` ownin
 region of `docs/compatibility.md`:
 
 - [ ] Move `internal/catalog/models.yaml` to `catalog/models.yaml`; point `CATALOG_YAML` in
-  `.mk/catalog.mk` and the `cargo-test` hook's `files:` filter in `.pre-commit-config.yaml` at it.
+  `.mk/catalog.mk`, the `cargo-test` hook's `files:` filter in `.pre-commit-config.yaml`,
+  `MODELS_YAML` in `crates/catalog-gen/tests/drift.rs` and the `--input` default in
+  `crates/catalog-gen/src/cli.rs` at it.
+- [ ] Remove the `go-generate-catalog` hook from `.pre-commit-config.yaml`: it runs the Go
+  generator, which goes. The `cargo-test` hook, whose drift tests compare both rendered files with
+  the YAML, is then the catalog's gate.
 - [ ] Give `catalog-gen` the document writer, so `make catalog-generate` rewrites the region and
   `make catalog-check` checks it; change the `BEGIN GENERATED` marker text to name
   `catalog/models.yaml` and `make catalog-generate`; turn the parity test into the drift test of
@@ -949,7 +954,10 @@ region of `docs/compatibility.md`:
   `docs/migration.md` ("For contributors: the catalog and the build").
 - [ ] `docs/release.md`: the release notes' header and the catalog-never-a-patch rule name
   `internal/catalog/models.yaml`; name `catalog/models.yaml`, and keep the old path only where the
-  v0.10.0 baseline is read through `scripts/previous-catalog.sh`.
+  v0.10.0 baseline is read through `scripts/previous-catalog.sh`. The same for
+  `.github/workflows/release.yaml`: the current-catalog argument of the release-notes step (and its
+  comments) becomes `catalog/models.yaml`; the previous release's file stays found through
+  `scripts/previous-catalog.sh`, which already tries both paths.
 
 The Go implementation:
 
@@ -958,13 +966,20 @@ The Go implementation:
 - [ ] Drop the "Until the cutover" section of `AGENTS.md`, and the sentences that point at it: the
   parenthetical in `docs/adding-a-monitor.md` step 5, the last sentence of the catalog section and
   the Go prerequisite and code-style sentences of `CONTRIBUTING.md`, the Go guard paragraph in
-  `AGENTS.md` and in `docs/testing.md` ("How the no-exec rule is enforced").
+  `AGENTS.md` and in `docs/testing.md` ("How the no-exec rule is enforced"), the "Until the Rust
+  cutover" parentheticals of `docs/adding-a-monitor.md` (implementing a mechanism in step 3,
+  re-rendering in step 5) and of
+  `docs/compatibility.md` (the opening paragraph), the `make go-generate` clause of step 2 of the
+  `rust-style-guide` skill's lint loop, and the Go-contract sentences of the `adversarial-review`
+  skill's "Exit 64" and "JSON contract" passes.
 - [ ] Re-point every doc mention of a Go-only make target or command: `make verify-go`,
   `make go-generate`, `make go-tidy`, `make audit-deps-go`, `make go-test`, `*-cross`, `go test`.
   They are in `AGENTS.md` (common commands, validation matrix, "Generated or fetched"),
   `CONTRIBUTING.md` (prerequisites, building and testing), `docs/testing.md` ("Repository
   meta-tests", "Running them"), `docs/release.md` (the audit job, the CI table, "What CI proves for
   a release") and the comments of `.mk/verify.mk` and `.mk/audit-deps.mk`.
+- [ ] Remove `verify-go` from the `verify` recipe and delete the `verify-go` target in
+  `.mk/verify.mk`, so `make verify` runs `verify-rust` and `verify-scripts` only.
 - [ ] Replace the Markdown link check: `go test ./test/docs/` (the `docs-links` hook, and the
   `**/*.md` row of the validation matrix) goes with `test/`, so the meta crate, or another
   file-reading check, takes over relative links and anchors first.

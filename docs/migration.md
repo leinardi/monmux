@@ -42,8 +42,8 @@ Every flag keeps its name and meaning: `--serial`, `--dry-run`, `--unsafe-model`
 | --- | --- | --- |
 | `--serial` given twice | the last value wins | `--serial was given more than once`, exit `64` |
 | An unknown flag, a missing or extra argument, a bad value | cobra's error on stderr, exit `1` | monmux's error on stderr, exit `64` |
-| `switch --json` on a command line that does not parse | prose on stderr, exit `1` | an `invalid-request` document, exit `64`, when `--json` stands on its own before `--` |
-| `info`, `version`, `catalog list`, `catalog show` with `--json` on a command line that does not parse | prose on stderr, exit `1` | `{"schemaVersion": 1, "error": {...}}`, exit `64` |
+| `switch --json` on a command line that does not parse | prose on stderr, exit `1` | an `invalid-request` document, exit `64`, when `--json` stands on its own before `--` and outside a flag's value |
+| `info`, `version`, `catalog list`, `catalog show` with `--json` on a command line that does not parse | prose on stderr, exit `1` | `{"schemaVersion": 1, "error": {...}}`, exit `64`, under the same `--json` rule ([json.md](json.md)); prose on stderr otherwise |
 
 ## Exit codes
 

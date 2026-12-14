@@ -201,7 +201,9 @@ does not count that way gets prose on stderr instead, still with exit `64`.
 
 A client therefore reads the exit code first: `64` with nothing parsable on stdout is a usage error
 whose text is on stderr, and never a refusal; `1` with nothing parsable on stdout is a failure to
-write the document itself.
+write the document itself — except from `info`, where it is also a configuration file that cannot
+be used: `info` reads that file before it has a document to print, so the error is prose on stderr
+and no document was written ([below](#info---json)).
 
 `info`, `version`, `catalog list` and `catalog show` follow the same rule for a command line that
 does not parse, or a `catalog show` name no entry carries, with a smaller document, exit `64`:
@@ -340,10 +342,12 @@ is present only on an input that has one, and is the same prose `switch` prints 
 | `dirty` | `true` when the build came from a tree with uncommitted changes. |
 | `target` | The architecture and operating system the binary was built for: `x86_64-linux`, `aarch64-linux`, `aarch64-macos`. |
 
-A client that gates on the version parses `version` as semantic versioning. Treating an unparsable
-one (`dev`, a `git describe` string) as acceptable is the right default — a binary that answers
-`version --json` with `schemaVersion` at all has this contract by construction — while a parsable
-one below the minimum is not.
+A client that gates on the version parses `version` as semantic versioning. A `git describe`
+version parses too, as a prerelease of the last tag (`1.0.0-4-gabc123def456` sorts below `1.0.0`),
+though it is a build made after that tag: a client recognises the `-<count>-g<hex>` suffix and
+compares the version before it. Treating an unparsable one (`dev`) as acceptable is the right
+default — a binary that answers `version --json` with `schemaVersion` at all has this contract by
+construction — while a parsable one below the minimum is not.
 
 A 0.x monmux answers without `schemaVersion`, with a `version` that starts with `v`; an older one
 that does not know `--json` answers with an error on stderr and exit `1`. Either is how a client

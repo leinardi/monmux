@@ -286,7 +286,8 @@ scaffolding to code you did not otherwise change.
 1. `cargo fmt --all`, then `cargo clippy --workspace --all-targets --all-features --locked -- -D
    warnings`.
 2. `MONMUX_NO_EXEC=1 cargo test --workspace --locked`. After editing the catalog YAML, run
-   `make catalog-generate` first and commit what it renders.
+   `make catalog-generate` first and commit what it renders; until the cutover run
+   `make go-generate` too and commit all four files (`AGENTS.md`, *Until the cutover*).
 3. After touching a backend, `src/backend/select.rs` or anything they use, the
    `aarch64-apple-darwin` clippy run of §6.
 4. `make verify` runs build, fmt, clippy, tests and docs (plus the shell tests, and the Go checks

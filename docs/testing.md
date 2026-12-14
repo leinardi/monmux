@@ -165,7 +165,12 @@ identifier is replaced before the fixture is committed, with the synthetic value
 | macOS display UUID | `00000000-0000-4000-8000-00000000000N` |
 
 `fixtures_carry_only_synthetic_serials` reads every file under `tests/testdata/`, at any depth, the
-JSON goldens included, and fails if any other serial or UUID appears. The values are format-valid
+JSON goldens included, and fails if any other serial or UUID appears where it looks: anywhere for a
+UUID; for a serial, in a `.edid` file's EDID, in a JSON field whose name says "serial", and in a
+text file's lines that report a serial and the EDIDs it dumps as hex. It skips the `README.md`
+files, reads a binary EDID without the `.edid` extension as text, and does not look inside other
+JSON string values, a `message` for instance. It is a backstop, not the sanitizing: a fixture is
+sanitized by hand before it is committed. The values are format-valid
 rather than obviously fake, because a parser must accept them exactly as it accepts the real thing.
 
 For an EDID, recompute the block-0 checksum after editing: the 128 bytes must sum to zero modulo 256

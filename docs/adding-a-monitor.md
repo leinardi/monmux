@@ -91,7 +91,10 @@ the generator (`crates/catalog-gen`) that lets the catalog file spell it, the pl
 backend that supports it, the list of implemented mechanisms each backend hands to
 `validate_operation`, and a golden test pinning the exact arguments it produces. The enum is
 closed and every `match` on it names every variant, so the compiler lists the places a new one has
-to be handled.
+to be handled. (Until the Rust cutover the Go generator reads the same file and refuses a mechanism
+or a kind it does not know, so `internal/catalog` and its generator, or
+`internal/catalog/internal/input` for a kind, change too; the compiler cannot point at those: see
+[AGENTS.md](../AGENTS.md#until-the-cutover).)
 
 A new connector **kind** works the same way. The kinds are a closed list in `crates/monmux-input`,
 and a monitor whose input is not one of them needs a Rust change there — added together with the
@@ -230,6 +233,10 @@ Then re-render the Rust the binary actually compiles, and the document, and comm
 make catalog-generate
 ```
 
+(Until the Rust cutover `make catalog-generate` writes only `src/catalog/models_gen.rs`: run
+`make go-generate` too, which renders `internal/catalog/models_gen.go` and the document, and commit
+all four files: see [AGENTS.md](../AGENTS.md#until-the-cutover).)
+
 `src/catalog/models_gen.rs` and the marked region of [compatibility.md](compatibility.md) are
 generated and must never be edited by hand; the drift tests in
 [`crates/catalog-gen/tests/drift.rs`](../crates/catalog-gen/tests/drift.rs) fail the build if either
@@ -309,8 +316,10 @@ A disabled entry is not a lesser contribution. It is the thing that stops the ne
 - If you add a fixture — a captured EDID, or captured tool output — **sanitize it first**. Replace
   every serial and UUID with the synthetic values in
   [`tests/testdata/backend/README.md`](../tests/testdata/backend/README.md), recompute the EDID
-  checksum, and check that the allowlist test passes. It fails the build if any other identifier
-  appears anywhere under `tests/testdata/`. Never commit a real serial.
+  checksum, and check that the allowlist test passes. A binary EDID must carry the `.edid`
+  extension: any other file is read as text, and its binary serial goes unchecked. The test catches
+  the identifiers it knows how to find, not every one (see [testing.md](testing.md#fixtures)),
+  so sanitizing by hand stays your job. Never commit a real serial.
 
 ## Pull request checklist
 

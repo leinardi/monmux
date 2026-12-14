@@ -62,7 +62,7 @@ are findings even when lint is green. Load only what the diff touches.
 | `src/policy.rs`, `src/app` | `docs/architecture.md` | identify-before-write, single unambiguous candidate, refusal reason correctness, no I/O in policy, `SwitchError` variant matches the promise |
 | `src/backend/ddcutil`, `src/backend/m1ddc`, `src/backend/select.rs` | `docs/backends.md` | version floor, probes, permissions, quirks, `plan`/`execute` symmetry, last-moment re-verification, `Execution` mapped through `execution_outcome` |
 | `src/backend/exec`, `src/bin_support`, `src/main.rs`, `clippy.toml`, `meta/tests/no_exec.rs` | `docs/testing.md`, `AGENTS.md` (HARD RULE) | the four no-exec guard layers, `NotStarted` only for a refusal or a failed spawn |
-| `src/backend` (shared), `toolpath.rs`, `check.rs` | `docs/security.md`, `docs/backends.md` | tool-path trust check, no backend module named from `mod.rs`, doctor check wording |
+| `src/backend` (shared), `toolpath.rs`, `check.rs` | `docs/security.md`, `docs/backends.md` | tool-path trust check, shared code (`mod.rs`, `check.rs`, `toolpath.rs`, `display.rs`, `fake.rs`) uses no `ddcutil` or `m1ddc` item — `mod.rs` only declares those modules and `select.rs` alone picks one — doctor check wording |
 | `src/edid.rs`, `src/refusal.rs`, `src/config.rs` | `docs/architecture.md`, `docs/troubleshooting.md`, `docs/configuration.md` | as their Go rows below |
 | `src/cli` (flags, output, `usage.rs`, `render/`), `tests/cli`, `tests/testdata/json` | `README.md`, `docs/troubleshooting.md`, `docs/json.md`, `docs/migration.md` | exit codes 0/1/2/64, redaction including the rejected-command-line path, `schemaVersion`, omitted-not-empty fields, `error` objects, a golden change as a contract change |
 | `meta/**` | the comment heading each test | a meta-test that can no longer fail is a finding (see below) |
@@ -121,11 +121,11 @@ a diff:
   `ExecuteError::Failed`, and only `NotStarted` (guard refusal, failed spawn) may become a refusal.
   "Not started" inferred from a missing exit code is critical. A retry loop around a failed write
   is a fallback.
-- **Exit 64.** A rejected command line or an argument that names nothing (an input that is not a
-  connector, an unknown `--unsafe-model` or `catalog show` name) exits `64` before the
+- **Exit 64 (Rust).** A rejected command line or an argument that names nothing (an input that is
+  not a connector, an unknown `--unsafe-model` or `catalog show` name) exits `64` before the
   configuration, the backend or the tool is touched. A `64` path that opened anything, or an
   argument error reached after the backend was opened, is a finding; so is a usage error exiting
-  `1` or `2`.
+  `1` or `2`. Until the cutover a Go change keeps the 0.x contract, where a usage error exits `1`.
 - **Redaction coverage.** Refusal messages, `info`, `doctor`, dry-run command rendering, error
   strings, JSON documents (serials omitted with `"redacted": true`, `handle` and `command` masked),
   and any new output. On a rejected command line `--show-serial` must not unmask anything, and the
@@ -135,12 +135,12 @@ a diff:
 - **Raw VCP and `plan`/`execute`.** A public `Operation` constructor, a settable value or a
   `From<u16>`, a mechanism parsed from user input, or any backend method that accepts a path, argv,
   or `Command` from a caller is critical.
-- **The JSON contract.** Every document carries `"schemaVersion": 1`; absent values are omitted,
-  never `""` or `0`; arrays are present; `error` is `{kind, message}`; the `outcome`/`writeStatus`
+- **The JSON contract (Rust).** Every document carries `"schemaVersion": 1`; absent values are
+  omitted, never `""` or `0`; arrays are present; `error` is `{kind, message}`; the `outcome`/`writeStatus`
   pairs and their exit codes are those of `docs/json.md`. A changed golden under
   `tests/testdata/json/` without the matching `docs/json.md` and `docs/migration.md` change, or a
   golden rewritten to make a failing test pass, is a finding: the GNOME extension copies those
-  files.
+  files. A Go change keeps the 0.x documents, which carry no `schemaVersion`, until the cutover.
 - **The release pipeline.** `docs/release.md` is the list of guarantees: `require-ci-green`, the
   fresh audit required before the tag, builds in read-only jobs, provenance and a signed
   `release-manifest.json` before the tag push, a recovery that publishes only bytes the manifest

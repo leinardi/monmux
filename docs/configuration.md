@@ -33,8 +33,10 @@ Every key is optional, and a missing file is not an error. **An unknown key is a
 that was silently ignored would leave you believing a pin is in effect when it is not, and for a
 serial pin that means writing to a monitor you meant to exclude. A key written twice is an error
 too, and so is a value that is not text: quote a serial YAML would read as a number
-(`serial: "0123"`), or its leading zero would be lost. Every problem is reported at once, with its
-key, line and column, and the command exits 1 having opened nothing else.
+(`serial: "0123"`), or its leading zero would be lost. Every unknown key and every value that is not
+text is reported at once, with its key, line and column; a duplicate key, or a file that is not
+YAML, is reported alone, before those checks run. Either way the command exits 1 having opened
+nothing else.
 
 ## `serial`
 

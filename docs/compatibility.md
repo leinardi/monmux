@@ -3,9 +3,11 @@
 This page is the human-readable copy of the supported-monitor catalog in `catalog/models.yaml`.
 The catalog is what the binary uses. The two sections between the `BEGIN GENERATED` and
 `END GENERATED` markers — the table and the per-model notes — are rendered from that file by
-`make catalog-generate`: edit the catalog, regenerate, and commit both. Everything outside the
-markers is written by hand. Three tests check the result, so the page and the catalog cannot drift
-apart without failing the build: `the_compatibility_document_matches_the_renderer`
+`make catalog-generate`: edit the catalog, regenerate, and commit both. (Until the Rust cutover the
+file is `internal/catalog/models.yaml` and `make go-generate` renders this region: see
+[AGENTS.md](../AGENTS.md#until-the-cutover).) Everything outside the markers is written by hand.
+Three tests check the result, so the page and the catalog cannot drift apart without failing the
+build: `the_compatibility_document_matches_the_renderer`
 ([`crates/catalog-gen/tests/drift.rs`](../crates/catalog-gen/tests/drift.rs)) compares this file
 against a fresh rendering, and `the_compatibility_document_matches_the_catalog` and
 `the_compatibility_document_carries_every_note_and_source` (`catalog::tests::compatibility`) read
