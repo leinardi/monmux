@@ -176,11 +176,11 @@ Review-only invariants that AGENTS.md states briefly or not at all:
   `MONMUX_NO_EXEC=1` is set, and a repo test fails if any `_test.go` imports `os/exec` or
   references the real runner constructor — relaxing either, or a `//nolint` over it, is critical.
 - **Layering holds.** `src/policy.rs` is pure decision logic with no I/O. `src/backend/mod.rs`
-  names no backend implementation. `src/edid.rs` carries no raw EDID bytes out of the parser.
-  `src/app` orchestrates and never formats for the terminal; `src/cli` owns flags, output and exit
-  codes. The library reads no environment variable and writes only to the writers it was handed;
-  `crates/catalog-gen` never depends on `monmux`. (Go: `internal/policy`, `internal/backend`,
-  `internal/edid`, `internal/app`, `cmd/monmux`, the same rules.)
+  declares the backend modules but uses no item of theirs. `src/edid.rs` carries no raw EDID bytes
+  out of the parser. `src/app` orchestrates and never formats for the terminal; `src/cli` owns
+  flags, output and exit codes. The library reads no environment variable and writes only to the
+  writers it was handed; `crates/catalog-gen` never depends on `monmux`. (Go: `internal/policy`,
+  `internal/backend`, `internal/edid`, `internal/app`, `cmd/monmux`, the same rules.)
 - **Only the OS-specific code is behind `cfg(target_os)`.** Everything else compiles and is tested
   on both. OS-independent logic — parsers especially — belongs outside it so it is unit-testable on
   either host; logic moved behind it loses its Linux-side test coverage, say so. (Go: only the

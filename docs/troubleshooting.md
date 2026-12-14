@@ -238,8 +238,9 @@ Error: the configuration file /home/me/.config/monmux/config.yaml cannot be used
 An unknown key is an error on purpose: a silently ignored typo would leave you believing a pin is in
 effect when it is not. Fix the key — the valid ones are `serial`, `ddcutil_path` and `m1ddc_path`.
 Every unknown key and every value that is not text is listed in the one message, each with its line
-and column. A duplicate key, or a file that is not YAML, is reported on its own first: fix it and
-run again to see the rest.
+and column; an entry with both problems shows only its value problem until the value is quoted. A
+duplicate key, or a file that is not YAML, is reported on its own first: fix it and run again to
+see the rest.
 
 A value must be text. YAML reads an unquoted `0123` as the number 123, so monmux refuses it rather
 than lose the leading zero of a serial:

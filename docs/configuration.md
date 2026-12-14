@@ -36,8 +36,9 @@ too, and so is a value that is not text: quote a serial YAML would read as a num
 (`serial: "0123"`), or its leading zero would be lost. A null or an empty value (`serial:`,
 `serial: ~`, `serial: ""`) is not an error: it leaves the key unset, as if it were not written.
 Every unknown key and every value that is not text is reported at once, with its key, line and
-column; a duplicate key, or a file that is not YAML, is reported alone, before those checks run.
-Either way the command exits 1 having opened nothing else.
+column, but an entry with both problems reports only its value: quote it, then run again to see the
+unknown key. A duplicate key, or a file that is not YAML, is reported alone, before those checks
+run. Either way the command exits 1 having opened nothing else.
 
 ## `serial`
 
