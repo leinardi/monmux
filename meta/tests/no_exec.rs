@@ -86,7 +86,7 @@ fn code_lines(text: &str) -> impl Iterator<Item = (usize, &str)> {
 /// from the marker, before rustdoc removes the common indentation of the comment, so the scan
 /// reads more as code than rustdoc does, never less.
 fn doctest_lines(text: &str) -> Vec<(usize, String)> {
-    let mut fence: Option<&str> = None;
+    let mut fence: Option<(char, usize)> = None;
     let mut indented = false;
     let mut after_blank = false;
     let mut lines = Vec::new();
@@ -102,15 +102,17 @@ fn doctest_lines(text: &str) -> Vec<(usize, String)> {
             continue;
         };
         let blank = doc.trim().is_empty();
-        // Rustdoc compiles both fence styles; a fence closes only with the marker that opened it.
-        let marker = ["```", "~~~"]
-            .into_iter()
-            .find(|marker| doc.trim_start().starts_with(marker));
-        if fence.is_none() && marker.is_some() {
-            fence = marker;
+        // Rustdoc follows CommonMark: either fence style opens a block, and only a run of the same
+        // character, at least as long as the opener and followed by nothing but whitespace, closes it.
+        let run = fence_run(doc);
+        if let (None, Some((character, length, _))) = (fence, run) {
+            fence = Some((character, length));
             indented = false;
-        } else if let Some(open) = fence {
-            if marker == Some(open) {
+        } else if let Some((character, length)) = fence {
+            let closes = run.is_some_and(|(close, close_length, rest)| {
+                close == character && close_length >= length && rest.trim().is_empty()
+            });
+            if closes {
                 fence = None;
             } else {
                 lines.push((index + 1, doc.to_owned()));
@@ -124,6 +126,17 @@ fn doctest_lines(text: &str) -> Vec<(usize, String)> {
         after_blank = blank;
     }
     lines
+}
+
+/// A code fence on a doc line: its character, the length of its run, and what follows the run.
+fn fence_run(doc: &str) -> Option<(char, usize, &str)> {
+    let line = doc.trim_start();
+    let character = line
+        .chars()
+        .next()
+        .filter(|first| matches!(first, '`' | '~'))?;
+    let length = line.chars().take_while(|next| *next == character).count();
+    (length >= 3).then(|| (character, length, &line[length..]))
 }
 
 /// The columns of leading whitespace of a doc line, a tab counting to the next multiple of four.
@@ -411,9 +424,23 @@ fn source_cases() -> Vec<Case> {
 }
 
 /// The ways around the guard through a manifest, the meta-tests or the runner's own tests.
-/// Doctests in the fence style the other cases do not use.
+/// Doctests in the fence style the other cases do not use, and fences that only look closed.
 fn fence_cases() -> Vec<Case> {
     vec![
+        (
+            "a doctest behind a shorter fence inside a longer one",
+            "src/backend/mod.rs",
+            "/// ~~~~\n/// let _ = r#\"\n/// ~~~\n/// \"#;\n/// std::process::Command::new(\"/bin/true\").status();\n/// ~~~~\npub struct Backend;"
+                .to_owned(),
+            "src/backend/mod.rs:5: a doctest names process::",
+        ),
+        (
+            "a doctest behind a fence run followed by text",
+            "src/backend/mod.rs",
+            "/// ```\n/// let _ = \"\n/// ``` not a close\n/// \";\n/// std::process::Command::new(\"/bin/true\").status();\n/// ```\npub struct Backend;"
+                .to_owned(),
+            "src/backend/mod.rs:5: a doctest names process::",
+        ),
             (
                 "a tilde-fenced library doctest spawning, behind a backtick line inside the fence",
                 "src/backend/mod.rs",
