@@ -272,9 +272,13 @@ built.
     no tag and does not expire. The manifest is read back and compared before the next step.
 14. **`git push origin <version>`** — the point of no return. The checkout keeps no credentials
     (`persist-credentials: false`); the token reaches this one `git` command as a header.
-15. **Publish the GitHub release**: every asset uploaded with `--clobber`, `checksums.txt` last,
-    then each published asset compared with the staged file by SHA-256, then the release taken out
-    of draft and marked latest, with the notes as its body.
+15. **Publish the GitHub release**: the provenance bundle verified against every archive, package
+    and `checksums.txt` (`gh attestation verify --bundle`), every artifact uploaded with
+    `--clobber`, `checksums.txt` last, then each published asset, the stored manifest and its
+    signature included, compared with the staged file by SHA-256, then the release taken out of
+    draft and marked latest, with the notes as its body. The manifest and its signature are never
+    uploaded again after the tag push: `--clobber` deletes before it uploads, and a run killed
+    between the two would leave a tagged release that no recovery can get past.
 16. **Push the cask** to the tap, rendered with the macOS archive's SHA-256 from `checksums.txt`, in
     a `chore(cask): monmux <version>` commit — only when the cask changed.
 17. **`cloudsmith push deb|rpm ... --republish`** for each package.
@@ -313,7 +317,8 @@ Everything after the tag push is idempotent by construction, so whichever mode a
 that already succeeded succeed again:
 
 - the tag check passes, because the tag points at `HEAD`, and the push step is skipped;
-- `gh release upload --clobber` replaces each asset with the same bytes, every published asset is
+- `gh release upload --clobber` replaces each artifact with the same bytes (never the manifest or
+  its signature, which stay as stored before the tag push), every published asset is
   compared with the staged one before the release leaves draft, and editing a published release
   into a published release changes nothing;
 - the tap is pushed only when the rendered cask differs from the one there;

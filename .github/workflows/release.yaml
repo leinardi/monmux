@@ -899,18 +899,27 @@ jobs:
           git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $AUTH" \
             push origin "refs/tags/$TAG"
 
-      # Every asset is uploaded with --clobber, checksums.txt last, then each published asset is
+      # Every artifact is uploaded with --clobber, checksums.txt last, then each published asset is
       # checked against the staged file before the release leaves draft and is marked latest. A
-      # re-run uploads the same bytes again and changes nothing.
+      # re-run uploads the same bytes again and changes nothing. The signed manifest and its
+      # signature are never re-uploaded: they were stored and read back before the tag push, and a
+      # --clobber deletes before it uploads, so a run killed in between would leave a tagged release
+      # with no manifest, which no recovery can get past. They are only checked here. The provenance
+      # bundle is checked against every archive and package before anything is uploaded.
       - name: Publish the GitHub release
         if: env.DRY_RUN != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          ASSETS=(dist/*.tar.gz dist/*.deb dist/*.rpm dist/checksums.txt.sigstore.json
-            "dist/monmux_${PLAIN}.provenance.sigstore.json"
-            dist/release-manifest.json dist/release-manifest.json.sigstore.json)
+          BUNDLE="dist/monmux_${PLAIN}.provenance.sigstore.json"
+          for file in dist/*.tar.gz dist/*.deb dist/*.rpm dist/checksums.txt; do
+            gh attestation verify "$file" --bundle "$BUNDLE" --repo "$REPOSITORY" \
+              --signer-workflow "$REPOSITORY/.github/workflows/release.yaml" > /dev/null
+          done
+
+          ASSETS=(dist/*.tar.gz dist/*.deb dist/*.rpm dist/checksums.txt.sigstore.json "$BUNDLE")
+          STORED=(dist/release-manifest.json dist/release-manifest.json.sigstore.json)
           gh release upload "$TAG" --repo "$REPOSITORY" --clobber "${ASSETS[@]}"
           gh release upload "$TAG" --repo "$REPOSITORY" --clobber dist/checksums.txt
 
@@ -918,7 +927,7 @@ jobs:
           PUBLISHED=$(gh api --paginate "repos/$REPOSITORY/releases/$RELEASE_ID/assets?per_page=100" \
             --jq '.[] | [.name, (.digest // "")] | @tsv')
           mkdir -p "$RUNNER_TEMP/published"
-          for file in "${ASSETS[@]}" dist/checksums.txt; do
+          for file in "${ASSETS[@]}" dist/checksums.txt "${STORED[@]}"; do
             name=$(basename "$file")
             want="sha256:$(sha256sum < "$file" | cut -d' ' -f1)"
             got=$(awk -F'\t' -v name="$name" '$1 == name {print $2}' <<<"$PUBLISHED")
