@@ -86,16 +86,17 @@ of your change. Three rules:
   monmux does not write `VCP 0x60` because a monitor happens to read it — only because a catalog
   entry names that mechanism.
 
-Implementing a new mechanism means: a value in the enum, the name table in
-`internal/catalog/internal/generate` that lets the catalog file spell it, the planner code in each
-backend that supports it, `ValidateOperation` accepting it there, and a golden test pinning the
-exact arguments it produces.
+Implementing a new mechanism means: a variant of `Mechanism` in `src/catalog/mod.rs`, its copy in
+the generator (`crates/catalog-gen`) that lets the catalog file spell it, the planner code in each
+backend that supports it, the list of implemented mechanisms each backend hands to
+`validate_operation`, and a golden test pinning the exact arguments it produces. The enum is
+closed and every `match` on it names every variant, so the compiler lists the places a new one has
+to be handled.
 
-A new connector **kind** works the same way. The kinds are a closed list in
-`internal/catalog/internal/input`, and a monitor whose input is not one of them needs a Go change
-there — added together with the first model that needs it, never speculatively. A new *port* of a
-kind that already exists is not a Go change at all: `hdmi3` or `usb-c2` is a `models.yaml` edit and
-a `make go-generate`.
+A new connector **kind** works the same way. The kinds are a closed list in `crates/monmux-input`,
+and a monitor whose input is not one of them needs a Rust change there — added together with the
+first model that needs it, never speculatively. A new *port* of a kind that already exists is not a
+code change at all: `hdmi3` or `usb-c2` is a `models.yaml` edit and a `make catalog-generate`.
 
 ## 4. Test it, by hand
 
@@ -148,7 +149,9 @@ entry into a write-enabled one: add the identities you collected in step 1, set
 
 ## 5. Add the catalog entry
 
-The catalog is `internal/catalog/models.yaml`. Add your entry to the `models:` list, in the place
+The catalog is `catalog/models.yaml`. (Until the Rust cutover it is still at
+`internal/catalog/models.yaml`, and `make go-generate` renders it: see
+[AGENTS.md](../AGENTS.md#until-the-cutover).) Add your entry to the `models:` list, in the place
 the list's order puts it: the write-enabled models first, then by vendor, then by model name, both
 compared without regard to case. The generator refuses a file written any other way and names the
 two entries to swap, so a new model lands next to its family rather than at the end of the file, and
@@ -186,7 +189,7 @@ model of a vendor.
 ```
 
 The evidence is a record, not a sentence. The generator composes the sentence that reaches
-`models_gen.go` and [compatibility.md](compatibility.md), so every row of one grade reads the same
+`models_gen.rs` and [compatibility.md](compatibility.md), so every row of one grade reads the same
 way and nobody can talk a weak report up in prose. The grades, and what each one needs:
 
 | Grade | Means | Required fields |
@@ -221,16 +224,19 @@ There is no model-level caveat. When an entry needs one, add it to the generator
 together with the input's caveat, never instead of it: an input-level caveat is the more specific
 warning, and a model-level one must not be able to hide it.
 
-Then re-render the Go the binary actually compiles, and commit both files:
+Then re-render the Rust the binary actually compiles, and the document, and commit all three files:
 
 ```sh
-make go-generate
+make catalog-generate
 ```
 
-`internal/catalog/models_gen.go` is generated and must never be edited by hand;
-`TestGeneratedCatalogMatchesTheYAML` fails the build if it does not match the YAML. Both files land
-in the same diff, so a reviewer still reads the literal bytes, and the rendering happens at
-development time — the binary has no catalog parser and reads no catalog file at run time.
+`src/catalog/models_gen.rs` and the marked region of [compatibility.md](compatibility.md) are
+generated and must never be edited by hand; the drift tests in
+[`crates/catalog-gen/tests/drift.rs`](../crates/catalog-gen/tests/drift.rs) fail the build if either
+does not match the YAML, and `make catalog-check` reports a stale rendering without writing
+anything. The files land in the same diff, so a reviewer still reads the literal bytes, and the
+rendering happens at development time — the binary has no catalog parser and reads no catalog file
+at run time.
 
 Rules the generator refuses and the invariant tests re-check:
 
@@ -280,7 +286,7 @@ where the generator would never read them.
 
 ## 6. What stays disabled
 
-Leave `WriteEnabled: false` — or leave an input out entirely — when:
+Leave `write_enabled: false` — or leave an input out entirely — when:
 
 - You have values but no unit to test them on. Record them with a source; the entry documents what
   is known and monmux still refuses. Every disabled entry in the catalog is one of these.
@@ -297,13 +303,14 @@ A disabled entry is not a lesser contribution. It is the thing that stops the ne
 ## 7. Update the documentation and the fixtures
 
 - The table and the `### Vendor Model` sections of [compatibility.md](compatibility.md) are
-  generated: `make go-generate` writes them from your `notes`, caveats and `sources`, so there are no
-  rows to type and nothing to keep byte-identical by hand. Commit the regenerated file. Anything you
-  want to say that the YAML has no field for belongs outside the markers.
+  generated: `make catalog-generate` writes them from your `notes`, caveats and `sources`, so there
+  are no rows to type and nothing to keep byte-identical by hand. Commit the regenerated file.
+  Anything you want to say that the YAML has no field for belongs outside the markers.
 - If you add a fixture — a captured EDID, or captured tool output — **sanitize it first**. Replace
-  every serial and UUID with the synthetic values in `internal/backend/testdata/README.md`,
-  recompute the EDID checksum, and check that the allowlist test passes. It fails the build if any
-  other identifier appears anywhere under a `testdata` directory. Never commit a real serial.
+  every serial and UUID with the synthetic values in
+  [`tests/testdata/backend/README.md`](../tests/testdata/backend/README.md), recompute the EDID
+  checksum, and check that the allowlist test passes. It fails the build if any other identifier
+  appears anywhere under `tests/testdata/`. Never commit a real serial.
 
 ## Pull request checklist
 
@@ -313,11 +320,11 @@ A disabled entry is not a lesser contribution. It is the thing that stops the ne
   directions.
 - [ ] Every value you tested yourself; nothing enabled on somebody else's say-so.
 - [ ] Catalog entry added to `models.yaml`, with `sources` naming where the values came from.
-- [ ] `make go-generate` run, and everything it rewrote — `models_gen.go` and `compatibility.md` —
-  committed alongside the YAML.
-- [ ] Any new fixture sanitized, and `make go-test` passing.
+- [ ] `make catalog-generate` run, and everything it rewrote — `models_gen.rs` and
+  `compatibility.md` — committed alongside the YAML.
+- [ ] Any new fixture sanitized, and `make verify` passing.
 - [ ] `make check` clean.
 - [ ] If the model has a `Help verify` issue, the description closes it (`Closes #N`) when the PR
   enables the model, or links it otherwise.
-- [ ] If you added a mechanism: the enum value, the generator's name table, both backends' handling
-  of it, and a golden test for the exact arguments.
+- [ ] If you added a mechanism: the enum variant, the generator's copy of it, both backends'
+  handling of it, and a golden test for the exact arguments.

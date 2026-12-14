@@ -2,11 +2,11 @@
 
 monmux 1.0 is a Rust rewrite of the 0.x Go CLI. The Rust code lands beside the Go code on the
 long-lived `rust` branch, under commit types that do not release (`build`, `test`, `ci`, `chore`,
-`docs`, `refactor`), and replaces it in one breaking cutover commit,
-`feat(cli)!: replace the Go implementation with Rust`, which releases v1.0.0. This page is the
-living record of the port: the decisions behind it, the layout, the safety rules it keeps, the
-phases, and the map from every Go test to the Rust test that replaces it. The user-facing changes go
-to `docs/migration.md`, written in phase 9.
+`docs`, `refactor`), and replaces it in one breaking cutover commit, `feat(cli)!: replace the Go
+implementation with Rust`, which releases v1.0.0. This page is the living record of the port: the
+decisions behind it, the layout, the safety rules it keeps, the phases, and the map from every Go
+test to the Rust test that replaces it. The user-facing changes are in
+[docs/migration.md](../migration.md), written in phase 9.
 
 The port is idiomatic rather than a line-for-line translation: no Go quirk is reproduced for its own
 sake, and every user-facing difference is listed under
@@ -875,3 +875,52 @@ files only:
 | `release_pins` | The zig, cargo-zigbuild and `rust-std` pins are one value across the Makefile, both workflows and the toolchain; every `RUST_RELEASE_*` setting is `:=` |
 
 Until the cutover the Go meta-tests under `test/` run beside them over the same files.
+
+## Cutover checklist
+
+Phase 9 wrote the documentation for what 1.0 does. A path or a target that only exists once phase 11
+has run is written as a code span, never as a Markdown link, so the link check passes before the
+cutover; the commit that deletes the Go code works through this list.
+
+The catalog's new home, `catalog/models.yaml`, and `make catalog-generate` owning the generated
+region of `docs/compatibility.md`:
+
+- [ ] Move `internal/catalog/models.yaml` to `catalog/models.yaml`; point `CATALOG_YAML` in
+  `.mk/catalog.mk` and the `cargo-test` hook's `files:` filter in `.pre-commit-config.yaml` at it.
+- [ ] Give `catalog-gen` the document writer, so `make catalog-generate` rewrites the region and
+  `make catalog-check` checks it; change the `BEGIN GENERATED` marker text to name
+  `catalog/models.yaml` and `make catalog-generate`; turn the parity test into the drift test of
+  the region.
+- [ ] Spots that already describe that state, to re-read and, where a path now exists, turn into a
+  link: `docs/architecture.md` ("An operation can only come from the catalog"), `docs/security.md`
+  ("Wrong values"), `docs/compatibility.md` (the opening paragraph), `docs/adding-a-monitor.md`
+  (steps 3, 5 and 7 and the pull-request checklist), `CONTRIBUTING.md` ("The catalog is evidence,
+  not configuration"), `AGENTS.md` (the catalog paragraph under "What this is", "Generated or
+  fetched", the validation matrix and "Two rules that keep the blast radius small"),
+  `docs/migration.md` ("For contributors: the catalog and the build").
+- [ ] `docs/release.md`: the release notes' header and the catalog-never-a-patch rule name
+  `internal/catalog/models.yaml`; name `catalog/models.yaml`, and keep the old path only where the
+  v0.10.0 baseline is read through `scripts/previous-catalog.sh`.
+
+The Go implementation:
+
+- [ ] Delete the `go-style-guide` skill (`.agents/skills/go-style-guide/`), and the Go rows, the
+  `go-style-guide` authority row and the Go-specific passes of the `adversarial-review` skill.
+- [ ] Drop the "Until the cutover" section of `AGENTS.md`, and the sentences that point at it: the
+  parenthetical in `docs/adding-a-monitor.md` step 5, the last sentence of the catalog section and
+  the Go prerequisite and code-style sentences of `CONTRIBUTING.md`, the Go guard paragraph in
+  `AGENTS.md` and in `docs/testing.md` ("How the no-exec rule is enforced").
+- [ ] Re-point every doc mention of a Go-only make target or command: `make verify-go`,
+  `make go-generate`, `make go-tidy`, `make audit-deps-go`, `make go-test`, `*-cross`, `go test`.
+  They are in `AGENTS.md` (common commands, validation matrix, "Generated or fetched"),
+  `CONTRIBUTING.md` (prerequisites, building and testing), `docs/testing.md` ("Repository
+  meta-tests", "Running them"), `docs/release.md` (the audit job, the CI table, "What CI proves for
+  a release") and the comments of `.mk/verify.mk` and `.mk/audit-deps.mk`.
+- [ ] Replace the Markdown link check: `go test ./test/docs/` (the `docs-links` hook, and the
+  `**/*.md` row of the validation matrix) goes with `test/`, so the meta crate, or another
+  file-reading check, takes over relative links and anchors first.
+- [ ] `tests/testdata/argv/` stays as a fixture once the Go suite that wrote it is gone; reword
+  "written by the Go suite" in `docs/testing.md` and the README there.
+- [ ] Remove the Go caches and jobs the docs describe: `go-cache-warmup.yaml` in `AGENTS.md`'s
+  release paragraph, and the `test`, `cross`, `lint-macos`, `govulncheck` and `release-config`
+  rows of `docs/release.md`.

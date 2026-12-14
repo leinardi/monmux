@@ -21,7 +21,7 @@ or, when `XDG_CONFIG_HOME` is not set:
 ```
 
 The location is the same on Linux and macOS on purpose: somebody with both machines should not have
-to remember two.
+to remember two. A relative `XDG_CONFIG_HOME` or `HOME` is ignored, as the XDG specification says.
 
 ```yaml
 serial: ABC123456789
@@ -31,7 +31,10 @@ m1ddc_path: /opt/homebrew/bin/m1ddc
 
 Every key is optional, and a missing file is not an error. **An unknown key is an error.** A typo
 that was silently ignored would leave you believing a pin is in effect when it is not, and for a
-serial pin that means writing to a monitor you meant to exclude.
+serial pin that means writing to a monitor you meant to exclude. A key written twice is an error
+too, and so is a value that is not text: quote a serial YAML would read as a number
+(`serial: "0123"`), or its leading zero would be lost. Every problem is reported at once, with its
+key, line and column, and the command exits 1 having opened nothing else.
 
 ## `serial`
 
@@ -74,6 +77,9 @@ This is a trust boundary, not a mitigated threat — see [security.md](security.
 | `--json` | `switch`, `info`, `catalog list`, `catalog show`, `version` | Print the report as JSON. See [json.md](json.md). |
 | `--show-serial` | all | Print serials, display UUIDs and raw EDID hex instead of redacting them. |
 
+A flag given twice is refused, exit code 64, rather than one of the two winning: two `--serial`
+pins on one command line are ambiguous.
+
 ## `--unsafe-model`, and why it has no key
 
 `--unsafe-model VENDOR/MODEL` treats the attached display as that catalog entry rather than
@@ -89,8 +95,8 @@ flag is the point at which you decide to bypass identification, and it applies t
 What it does not weaken: the value still comes from the compiled-in catalog, so there is still no
 way to pass a VCP code or a value; an input the named entry does not record is refused; more than
 one writable display is refused rather than chosen between, so pin with `--serial`; and the identity
-is still re-verified immediately before the write. A name that is not a catalog entry is a usage
-error, exit code 1 — `monmux catalog list` prints the names it accepts.
+is still re-verified immediately before the write. A name that is not a catalog entry is an
+argument error, exit code 64 — `monmux catalog list` prints the names it accepts.
 
 See [security.md](security.md) for what the override moves across the trust boundary, and
 [adding-a-monitor.md](adding-a-monitor.md) for what it is for.

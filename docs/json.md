@@ -2,9 +2,14 @@
 
 Five monmux commands take `--json` and print their report as a JSON document instead of as prose:
 `switch`, `info`, `catalog list`, `catalog show` and `version`. (`doctor` has no `--json`; its
-checks are the `checks` array of `info --json`.) This page is the contract. It says what each
-document contains, which fields a client may rely on, what is redacted, and — for `switch`, the only
-command that writes — exactly how far the guarantee reaches.
+checks are the `checks` array of `info --json`.) This page is the contract, version 1, which
+monmux 1.0 introduced: [migration.md](migration.md#json-output) lists what changed from 0.x. It says
+what each document contains, which fields a client may rely on, what is redacted, and — for
+`switch`, the only command that writes — exactly how far the guarantee reaches.
+
+Every document is pinned byte for byte by a golden file under
+[`tests/testdata/json/`](../tests/testdata/json/README.md), which lists the command line and the
+exit code of each.
 
 Two rules run through all of it.
 
@@ -18,28 +23,36 @@ are unchanged by `--json`:
 | `0` | The input-switch command was sent, or a read-only command succeeded. |
 | `1` | The tool ran and failed, or the request could not be made. Whether a write happened is stated. |
 | `2` | monmux refused. No DDC write was performed. |
+| `64` | The command line did not parse, or an argument names nothing. Nothing was opened, read or written. |
 
 **Redacted by default.** Serial numbers, serial strings, raw EDID hex and macOS display UUIDs are
 withheld in JSON exactly as they are in the text output, unless `--show-serial` is passed. Two
-shapes: inside an `identity`, `serialNumber` is `0` and `serialString` is empty, so an absent serial
-and a withheld one look the same in the document; a private `handle` and the private arguments of a
-rendered `command` carry the literal string `<redacted; --show-serial to print>` instead. So a
-document is safe to paste into an issue without reading it first, and `--show-serial` remains the
-only way to see those values.
+shapes: inside an `identity`, `serialNumber` and `serialString` are omitted and `"redacted": true`
+says that the display has serials and they were withheld; a private `handle` and the private
+arguments of a rendered `command` carry the literal string `<redacted; --show-serial to print>`
+instead. So a document is safe to paste into an issue without reading it first, and
+`--show-serial` remains the only way to see those values. On a command line that does not parse,
+nothing is unmasked whatever it says: `--show-serial` counts only when the whole command line
+parsed with it as the flag.
+
+**Absent is omitted.** An optional value that is absent is left out of the document, never written
+as `0` or `""`; an array is always present, empty when there is nothing in it.
+
+Every document starts with `"schemaVersion": 1`.
 
 ## What is stable
 
 Stable, and changed only with a deliberate note in the release:
 
-- the field names and the nesting of every document below,
-- the closed sets: `outcome`, `writeStatus`, `match`, `status`, `grade`, and the refusal `reason`
-  values,
+- `schemaVersion`, the field names and the nesting of every document below,
+- the closed sets: `outcome`, `writeStatus`, `match`, `status`, `grade`, `mechanism`,
+  `error.kind`, and the refusal `reason` values,
 - the pairing of `outcome` with `writeStatus`, and of both with the exit code.
 
 Not stable, and not to be parsed:
 
 - prose fields — `explanation`, `detail`, `evidence`, `caveat`, `refused`, a refused identity's
-  `reason`, `error`, a check's `detail`, and the rendered `command`,
+  `reason`, `error.message`, a check's `detail`, and the rendered `command`,
 - the order of `displays`, `checks` and `models` beyond what the text output already promises,
 - anything printed on stderr.
 
@@ -54,6 +67,7 @@ stderr except the `--unsafe-model` warning, which belongs to that flag and stays
 
 ```json
 {
+  "schemaVersion": 1,
   "outcome": "dry-run",
   "writeStatus": "none",
   "backend": "ddcutil",
@@ -76,7 +90,8 @@ stderr except the `--unsafe-model` warning, which belongs to that flag and stays
 | `sent` | `sent` | `0` | The command was sent. The switch itself is not independently confirmed. |
 | `dry-run` | `none` | `0` | Nothing was executed. This is the same promise the text output's footer makes. |
 | `refused` | `none` | `2` | monmux declined before the tool was reached. No DDC write was performed. |
-| `failed` | `unknown` | `1` | The tool ran and failed, or the request could not be made. A write may have happened. |
+| `invalid-request` | `none` | `64` | The command line did not parse, or an argument names nothing. Nothing was opened, read or written. |
+| `failed` | `unknown` | `1` | The configuration could not be used, or the tool ran and failed. A write may have happened. |
 
 `writeStatus` is what monmux knows, not what it hopes. `none` is a promise and is made only where
 the text output makes it too; `unknown` withholds one.
@@ -90,7 +105,8 @@ being announced as a completed switch.
 
 | Field | Present when | Notes |
 | --- | --- | --- |
-| `outcome` | always | One of `sent`, `dry-run`, `refused`, `failed`. |
+| `schemaVersion` | always | `1`. |
+| `outcome` | always | One of `sent`, `dry-run`, `refused`, `invalid-request`, `failed`. |
 | `writeStatus` | always | One of `sent`, `none`, `unknown`, paired as above. |
 | `assumed` | always | `true` when identification was bypassed with `--unsafe-model`. |
 | `backend` | a backend was opened | `ddcutil` or `m1ddc`. |
@@ -102,7 +118,7 @@ being announced as a completed switch.
 | `command` | a decision was reached | The invocation, redacted unless `--show-serial`. Prose: do not parse it. |
 | `caveat` | a decision was reached, and the catalog records a caveat for the input | A condition under which the monitor may not follow, e.g. a firmware version that needs another value. Prose: do not parse it. |
 | `refusal` | `outcome` is `refused` | See below. |
-| `error` | `outcome` is `failed` | The failure text. Prose: do not parse it. |
+| `error` | `outcome` is `invalid-request` or `failed` | `kind` and `message`; see [Errors](#errors). |
 
 "A decision was reached" means the run got as far as reporting one, which is `sent` and `dry-run`
 and nothing else. A refusal never carries `display`, `model`, `input` or `operation`, even the three
@@ -119,6 +135,7 @@ monitor.
 
 ```json
 {
+  "schemaVersion": 1,
   "outcome": "refused",
   "writeStatus": "none",
   "backend": "ddcutil",
@@ -130,10 +147,9 @@ monitor.
     "detected": [
       {
         "manufacturer": "GSM",
-        "productCode": 30675,
-        "serialNumber": 0,
-        "serialString": "",
-        "modelName": "LG ULTRAWIDE"
+        "productCode": 30676,
+        "modelName": "LG ULTRAWIDE",
+        "redacted": true
       }
     ]
   }
@@ -142,22 +158,55 @@ monitor.
 
 `reason` is the machine-readable code, and it is the same closed set
 [docs/troubleshooting.md](troubleshooting.md) documents, one section per reason. `explanation` is
-the sentence a human would have been shown; `detail` adds the case-specific part. `detected` is the
-identities the decision was made about, redacted unless `--show-serial`, and is an empty array when
-the refusal happened before anything was read.
+the sentence a human would have been shown; `detail` adds the case-specific part, and is omitted
+when there is none. `detected` is the identities the decision was made about, redacted unless
+`--show-serial`, and is an empty array when the refusal happened before anything was read.
+
+### Errors
+
+`invalid-request` and `failed` carry an `error` object: a `kind` from a closed set, and a
+`message`, which is prose.
+
+| `kind` | `outcome` | Exit | When |
+| --- | --- | --- | --- |
+| `usage` | `invalid-request` | `64` | The command line did not parse: an unknown flag, a missing or extra argument, a flag given twice, a missing value. |
+| `argument` | `invalid-request` | `64` | It parsed, and an argument names nothing: an input that is not a connector name, an `--unsafe-model` no entry carries. |
+| `config` | `failed` | `1` | The configuration file cannot be used. |
+| `execution` | `failed` | `1` | The tool started and did not succeed. Whether the command reached the monitor is unknown. |
+| `warning` | `failed` | `1` | The `--unsafe-model` warning could not be printed, so the switch stopped before anything was planned. |
+
+```json
+{
+  "schemaVersion": 1,
+  "outcome": "invalid-request",
+  "writeStatus": "none",
+  "assumed": false,
+  "error": { "kind": "usage", "message": "unexpected argument --nonesuch" }
+}
+```
+
+A message never echoes a value from the command line: the value of `--serial`, a token after
+`--` and a token taken as a flag's value are never repeated, and an extra positional is not named,
+because it may be a serial typed without `--serial`.
 
 ### Scope of the guarantee
 
-**One document on stdout for every run that reaches the `switch` handler.** That includes the
-argument errors the handler itself raises — an input name that is not a connector, an
-`--unsafe-model` that names no catalog entry — which are rendered as `failed` with the message in
-`error`.
+**One document on stdout for every outcome of a command line that asked for JSON**, including one
+that does not parse. When the parser rejects the command line, nothing it read is trusted, so
+`--json` counts only as a standalone token before `--` and outside the value position of a flag that
+takes one (`--serial X`, `--serial=X`, `--unsafe-model X`). A rejected command line where `--json`
+does not count that way gets prose on stderr instead, still with exit `64`.
 
-Errors cobra raises *before* the handler — the wrong number of arguments, an unknown flag, a bad
-flag value — stay prose on stderr with exit `1`, as they do for every command. A client therefore
-treats **exit 1 with nothing parsable on stdout** as a failure whose error text is stderr, and never
-as a refusal. Rendering those at the root instead was considered and rejected: `--json` has not been
-parsed when they occur, so nothing there can know it was asked for.
+A client therefore reads the exit code first: `64` with nothing parsable on stdout is a usage error
+whose text is on stderr, and never a refusal; `1` with nothing parsable on stdout is a failure to
+write the document itself.
+
+`info`, `version`, `catalog list` and `catalog show` follow the same rule for a command line that
+does not parse, or a `catalog show` name no entry carries, with a smaller document, exit `64`:
+
+```json
+{ "schemaVersion": 1, "error": { "kind": "usage", "message": "unexpected argument" } }
+```
 
 ## `info --json`
 
@@ -166,6 +215,7 @@ It writes nothing.
 
 ```json
 {
+  "schemaVersion": 1,
   "backend": "ddcutil",
   "displays": [
     {
@@ -177,9 +227,8 @@ It writes nothing.
       "identity": {
         "manufacturer": "GSM",
         "productCode": 30675,
-        "serialNumber": 0,
-        "serialString": "",
-        "modelName": "LG ULTRAWIDE"
+        "modelName": "LG ULTRAWIDE",
+        "redacted": true
       },
       "match": "exact",
       "model": "LG 38WR85QC-W",
@@ -196,20 +245,23 @@ It writes nothing.
 | `displays[].handle` | The backend's address. Masked unless `--show-serial` when `handlePrivate` is `true`. |
 | `displays[].writable` | Whether the backend could write to it at all — before any catalog question. |
 | `displays[].status` | `ok`, `no-ddc-channel`, `edid-unreadable`, `no-uuid`, `built-in`. |
-| `displays[].identity` | The parsed EDID identity. `serialNumber` and `serialString` are redacted unless `--show-serial`. |
+| `displays[].identity` | The parsed EDID identity: `manufacturer`, `productCode`, and `modelName`, `serialNumber` and `serialString` when the display reports them. The two serials are omitted and `redacted` is `true` unless `--show-serial`; an identity with no serial carries neither. |
 | `displays[].match` | `exact`, `none` or `ambiguous`. |
-| `displays[].model` | The matched entry's full name, empty when `match` is not `exact`. |
+| `displays[].model` | The matched entry's full name, omitted when `match` is not `exact`. |
 | `displays[].enabledInputs` | Input **names**, and empty for any display monmux will not write to. |
 | `displays[].refused` | Present only when the matched entry refuses the identity the display reports — a mode such as picture-by-picture with a product code of its own. The catalog's reason, which a switch is refused with as `unsupported-mode`. Prose: do not parse it. |
 | `checks[]` | The backend's diagnostics: `name`, `ok`, `detail`. |
+| `problem` | Present only when something kept the report from being complete, such as a tool that was not found: `reason` (a refusal reason), `explanation` and, when there is one, `detail`. |
 
 `enabledInputs` is a list of names, not of labels, and stays that way. A client that wants the human
 label joins on the catalog entry named by `model`, where every enabled input is recorded by
 construction — see below. `switch --json` carries `inputLabel` for the same reason.
 
-An `info` run that produced a report and then hit a failure still prints the report, and still exits
-`1`: the report is the diagnostic for exactly those failures. Read the exit code before trusting the
-document to be complete.
+An `info` run that produced a report and then hit a problem still prints the report, with the
+problem in `problem`, and exits `2`: the report is the diagnostic for exactly those problems, and
+nothing else is printed on stderr. A configuration file that cannot be used, or an operating system
+with no backend, stops `info` before there is a report: the error is prose on stderr, exit `1` and
+`2` respectively. Read the exit code before trusting the document to be complete.
 
 ## `catalog list --json` and `catalog show --json`
 
@@ -217,6 +269,7 @@ The catalog compiled into this binary. No backend, no configuration file, no mon
 
 ```json
 {
+  "schemaVersion": 1,
   "models": [
     {
       "vendor": "LG",
@@ -250,7 +303,8 @@ The catalog compiled into this binary. No backend, no configuration file, no mon
 recognises and refuses, each an object with `identity`, in the same form, and `reason`, the prose a
 switch is refused with as `unsupported-mode`; it is an empty array for almost every entry.
 
-`catalog show --json` prints one of those `models` entries as the whole document. `count` and
+`catalog show --json` prints one of those `models` entries as the whole document, with
+`schemaVersion` beside its fields. `count` and
 `writeEnabled` are the number of entries listed, after any filter, and how many of them monmux may
 write to.
 
@@ -266,25 +320,32 @@ is present only on an input that has one, and is the same prose `switch` prints 
 ## `version --json`
 
 ```json
-{ "version": "v0.6.0", "commit": "9f1c2d3e4b5a6c7d8e9f0a1b2c3d4e5f60718293", "date": "2026-09-10T12:34:56Z" }
+{
+  "schemaVersion": 1,
+  "version": "1.0.0",
+  "commit": "9f1c2d3e4b5a6c7d8e9f0a1b2c3d4e5f60718293",
+  "date": "2026-12-14T12:34:56Z",
+  "dirty": false,
+  "target": "x86_64-linux"
+}
 ```
 
-Every field is whatever the build put there, and there are three cases:
+| Field | Notes |
+| --- | --- |
+| `version` | The release's version without a leading `v` (`1.0.0`), `git describe` without its `v` and its `-dirty` for a local build (`1.0.0-4-gabc123def456`), or `dev` for a build with no stamps. |
+| `commit` | The source commit, or `none`. |
+| `date` | The build date in RFC 3339, or `unknown`. |
+| `dirty` | `true` when the build came from a tree with uncommitted changes. |
+| `target` | The architecture and operating system the binary was built for: `x86_64-linux`, `aarch64-linux`, `aarch64-macos`. |
 
-| Build | `version` | `commit` | `date` |
-| --- | --- | --- | --- |
-| A release | the tag verbatim, **leading `v` kept**, e.g. `v0.6.0` | 40 hex digits | RFC 3339, the commit's date |
-| `make go-build` | `git describe --tags --dirty --always`, e.g. `v0.5.0-4-gabc123def456-dirty` | 12 hex digits | RFC 3339, the build's time |
-| `go build` with no ldflags | `dev` | `none` | `unknown` |
+A client that gates on the version parses `version` as semantic versioning. Treating an unparsable
+one (`dev`, a `git describe` string) as acceptable is the right default — a binary that answers
+`version --json` with `schemaVersion` at all has this contract by construction — while a parsable
+one below the minimum is not.
 
-A client that gates on the version parses it accordingly: the leading `v` is part of the released
-string, and neither a `git describe` string nor `dev` is a plain semantic version. Treating an
-unparsable `version` as acceptable is the right default — a binary that answers `version --json` at
-all has this contract by construction — while a parsable one below the minimum is not.
-
-A monmux old enough not to know `--json` answers this with cobra's `unknown flag` on stderr and exit
-`1`, which is how a client detects a version below the one it needs without having to parse
-anything.
+A 0.x monmux answers without `schemaVersion`, with a `version` that starts with `v`; an older one
+that does not know `--json` answers with an error on stderr and exit `1`. Either is how a client
+detects a monmux older than 1.0.
 
 ## See also
 
@@ -292,3 +353,4 @@ anything.
   `refusal.reason`.
 - [docs/configuration.md](configuration.md) — the flags, and which wins.
 - [README.md](../README.md) — the exit codes, and what a switch claims.
+- [docs/migration.md](migration.md) — what changed from the 0.x documents.
