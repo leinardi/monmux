@@ -41,13 +41,18 @@ fn unlinked(text: &str) -> String {
     while let Some(at) = rest.find('<') {
         out.push_str(&rest[..at]);
         let candidate = &rest[at + 1..];
-        let linked = candidate.starts_with("https://") || candidate.starts_with("http://");
-        match candidate.find('>') {
-            Some(end) if linked && end > 0 => {
+        // As Go's `<(https?://[^>]+)>`: at least one character after the scheme, so a literal
+        // `<https://>` in prose is text, not a link.
+        let scheme = ["https://", "http://"]
+            .into_iter()
+            .find(|scheme| candidate.starts_with(scheme))
+            .map(str::len);
+        match (candidate.find('>'), scheme) {
+            (Some(end), Some(scheme)) if end > scheme => {
                 out.push_str(&candidate[..end]);
                 rest = &candidate[end + 1..];
             }
-            Some(_) | None => {
+            (Some(_) | None, _) => {
                 out.push('<');
                 rest = candidate;
             }
@@ -227,6 +232,29 @@ fn sections() -> HashMap<String, Section> {
     end(&mut current);
     assert!(!sections.is_empty(), "{DOCUMENT} has no per-model sections");
     sections
+}
+
+/// An autolink is unwrapped only with something after its scheme, as Go's pattern requires: a
+/// literal scheme placeholder in a note stays as written.
+#[test]
+fn only_an_autolink_with_an_address_is_unwrapped() {
+    for (text, want) in [
+        (
+            "see <https://example.com> here",
+            "see https://example.com here",
+        ),
+        ("<http://a>", "http://a"),
+        (
+            "See `<https://>` in the manual.",
+            "See `<https://>` in the manual.",
+        ),
+        ("<http://>", "<http://>"),
+        ("<https://> and <https://x>", "<https://> and https://x"),
+        ("a <b> c", "a <b> c"),
+        ("<https://unclosed", "<https://unclosed"),
+    ] {
+        assert_eq!(unlinked(text), want, "{text}");
+    }
 }
 
 /// The notes, refused identities, caveats and sources are catalog data like the values are, so the

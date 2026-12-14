@@ -19,7 +19,7 @@
 
 use monmux::cli::Exit;
 
-use crate::world::World;
+use crate::world::{Closed, World};
 
 /// The tokens these tests type that must never be echoed back.
 const SECRETS: [&str; 3] = ["TESTSERIAL01", "extra", "stray"];
@@ -226,6 +226,24 @@ fn help_is_not_an_error_unless_a_command_is_missing() {
     let ran = World::lg().run(&[]);
     assert_eq!((ran.exit, ran.stdout.as_str()), (Exit::Usage, ""));
     assert!(ran.stderr.contains("Usage: monmux"), "{}", ran.stderr);
+}
+
+/// Help that could not be written is an output failure (exit 1), not the usage exit 64 a written
+/// one gets, whichever stream failed: the missing-command help goes to stderr, asked-for help to
+/// stdout.
+#[test]
+fn help_that_cannot_be_written_is_a_failure() {
+    let world = World::lg();
+    let mut stdout = Vec::new();
+    assert_eq!(world.run_into(&[], &mut stdout, &mut Closed), Exit::Failed);
+    assert!(stdout.is_empty());
+    let mut stderr = Vec::new();
+    assert_eq!(
+        world.run_into(&["switch", "--help"], &mut Closed, &mut stderr),
+        Exit::Failed
+    );
+    let stderr = String::from_utf8(stderr).expect("UTF-8");
+    assert!(stderr.contains("writing the help"), "{stderr}");
 }
 
 /// The other commands with `--json` report an invalid request as the bare error document.

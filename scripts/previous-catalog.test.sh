@@ -95,6 +95,33 @@ test_first_release_with_a_release_tag_fails() {
 	expect_output "release tags exist (v0.1.0)"
 }
 
+# A tag with a leading zero is not a release tag to the release workflow (RELEASE_TAG_REGEX), so it
+# does not stop the first release either.
+test_first_release_with_only_a_leading_zero_tag_is_the_empty_catalog() {
+	local dir
+	dir="$(commit_files catalog/models.yaml)"
+	scratch_git "${dir}" tag -d v0.1.0 >/dev/null
+	scratch_git "${dir}" tag v01.2.3
+
+	check "${dir}" --first-release
+	expect_status 0
+	if [[ -n ${OUTPUT} ]]; then
+		fail "printed something for the first release"
+	fi
+}
+
+test_first_release_with_a_strict_tag_beside_a_leading_zero_one_fails() {
+	local dir
+	dir="$(commit_files catalog/models.yaml)"
+	scratch_git "${dir}" tag -d v0.1.0 >/dev/null
+	scratch_git "${dir}" tag v01.2.3
+	scratch_git "${dir}" tag v1.2.3
+
+	check "${dir}" --first-release
+	expect_status 1
+	expect_output "release tags exist (v1.2.3)"
+}
+
 test_no_tag_is_refused() {
 	check "$(commit_files catalog/models.yaml)"
 	expect_status 2

@@ -23,6 +23,8 @@ use std::fmt;
 use std::fs::{self, OpenOptions};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use clap::Parser;
 
@@ -69,7 +71,7 @@ pub enum Failure {
         source: io::Error,
     },
     /// `catalog-gen --check` found the committed file differs from a fresh rendering.
-    #[error("{} is stale: run `make catalog-generate` and commit the result.\n{difference}", path.display())]
+    #[error("{} is stale: run `make catalog-generate` (and `make go-generate`, which renders the Go table and docs/compatibility.md) and commit the result.\n{difference}", path.display())]
     Stale {
         /// The committed file.
         path: PathBuf,
@@ -170,21 +172,62 @@ pub fn catalog_gen(
             path: args.output,
         });
     }
-    // Written beside the target and renamed over it, so an interrupted run leaves the committed
-    // file whole rather than truncated.
-    let mut temporary = args.output.clone().into_os_string();
-    temporary.push(".tmp");
-    let temporary = PathBuf::from(temporary);
-    fs::write(&temporary, rendered)
-        .and_then(|()| fs::rename(&temporary, &args.output))
-        .map_err(|source| {
-            // Best effort: a leftover temporary file is harmless and the error says what failed.
-            fs::remove_file(&temporary).ok();
-            Failure::Write {
-                what: args.output.display().to_string(),
-                source,
+    publish(&args.output, &rendered).map_err(|source| Failure::Write {
+        what: args.output.display().to_string(),
+        source,
+    })
+}
+
+/// Writes `contents` to a temporary file of this run's own beside `output` and renames it over
+/// `output`, so an interrupted run leaves the committed file whole rather than truncated, and two
+/// runs writing the same output never share a temporary file: each publishes a complete rendering.
+/// The temporary file is removed when anything fails.
+fn publish(output: &Path, contents: &str) -> io::Result<()> {
+    let (temporary, mut file) = create_temporary(output)?;
+    let published = file
+        .write_all(contents.as_bytes())
+        .and_then(|()| file.sync_all())
+        .and_then(|()| {
+            drop(file);
+            fs::rename(&temporary, output)
+        });
+    if published.is_err() {
+        // Best effort: the error returned says what failed, and the file is this run's alone.
+        fs::remove_file(&temporary).ok();
+    }
+    published
+}
+
+/// Creates a file that did not exist, in `output`'s directory, named after `output`, the clock
+/// and a counter. `create_new` is what makes it this run's own: it fails rather than open a file
+/// another run made, and the next name is tried.
+fn create_temporary(output: &Path) -> io::Result<(PathBuf, fs::File)> {
+    static COUNTER: AtomicU64 = AtomicU64::new(0);
+    let directory = match output.parent() {
+        Some(parent) if !parent.as_os_str().is_empty() => parent,
+        Some(_) | None => Path::new("."),
+    };
+    let base = output.file_name().unwrap_or(output.as_os_str());
+    let mut attempts = 0_u32;
+    loop {
+        let mut name = OsString::from(".");
+        name.push(base);
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |elapsed| elapsed.subsec_nanos());
+        name.push(format!(
+            ".{nanos}.{}.tmp",
+            COUNTER.fetch_add(1, Ordering::Relaxed)
+        ));
+        let path = directory.join(name);
+        match OpenOptions::new().write(true).create_new(true).open(&path) {
+            Ok(file) => return Ok((path, file)),
+            Err(error) if error.kind() == io::ErrorKind::AlreadyExists && attempts < 100 => {
+                attempts += 1;
             }
-        })
+            Err(error) => return Err(error),
+        }
+    }
 }
 
 /// Runs `relnotes` with `args` (the program name first): the Markdown goes to `stdout`, and the

@@ -189,6 +189,38 @@ fn the_first_release_compares_against_an_empty_catalog() {
     );
 }
 
+/// Two entries whose vendor and name join to the same `VENDOR/MODEL` text are two entries: a
+/// catalog compared with itself changes nothing, whatever their values. Indexed by the joined name,
+/// the second overwrote the first and the comparison reported a value change.
+///
+/// Rust only: Go's relnotes indexes by the joined name.
+#[test]
+fn entries_whose_joined_names_collide_are_kept_apart() {
+    let first = replaced(
+        DISABLED_ENTRY,
+        "name: MX100\n    vendor: Testco",
+        "name: B/C\n    vendor: A",
+    );
+    let second = replaced(
+        &replaced(
+            DISABLED_ENTRY,
+            "name: MX100\n    vendor: Testco",
+            "name: C\n    vendor: A/B",
+        ),
+        "value: 0xD0",
+        "value: 0xD3",
+    );
+    let second = replaced(&second, "models:\n", "");
+    let second = replaced(&second, "product_code: 0x1000", "product_code: 0x1002");
+    let catalog = document(&format!("{first}{second}"));
+    let comparison = compare(&catalog, &catalog);
+    assert!(!comparison.enabling(), "{}", comparison.markdown("v0.1.0"));
+    assert_holds(
+        &comparison.markdown("v0.1.0"),
+        &["No catalog change: this release writes exactly what v0.1.0 wrote."],
+    );
+}
+
 /// Go: `TestTakingSomethingAwayIsNotAnEnablingChange`
 #[test]
 fn taking_something_away_is_not_an_enabling_change() {

@@ -53,6 +53,10 @@ ARGS ?= info
 RUST_STAMP_PREFIX := MONMUX
 RUST_RUN_BIN      := monmux
 
+# rust-deny (rust.mk): --locked, so a stale Cargo.lock fails the check instead of being resolved
+# again; make-common's default omits it.
+RUST_DENY_ARGS := --workspace --locked
+
 # rust-pin-bump (rust.mk): the rust-common pins it moves, and the doc whose current-pin line it
 # moves with them.
 RUST_PIN_URL  := https://github.com/leinardi/rust-common

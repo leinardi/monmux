@@ -59,7 +59,11 @@ fn select_returns_the_backend_or_refuses() {
 #[test]
 fn unsupported_platforms_are_named() {
     let runner = RecordingRunner::new(Vec::new());
-    let refused = select(&runner, Options::default()).expect_err("no backend");
+    // A match rather than expect_err: the success type, Box<dyn Backend>, is not Debug.
+    let refused = match select(&runner, Options::default()) {
+        Ok(backend) => panic!("{} returned on an unsupported OS", backend.name()),
+        Err(refusal) => refusal,
+    };
     assert_eq!(refused.reason, Reason::BackendUnavailable);
     assert!(refused.to_string().contains(std::env::consts::OS));
 }

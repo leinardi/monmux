@@ -15,7 +15,7 @@
     "value": 18,
     "valueHex": "0x12"
   },
-  "command": "/usr/bin/ddcutil --edid <redacted; --show-serial to print> setvcp 0xF4 0xD1 --i2c-source-addr=0x50 --noverify",
+  "command": "/usr/bin/ddcutil --edid <redacted; --show-serial to print> setvcp 0x60 0x12 --noverify",
   "caveat": "Firmware M-C9557GGPA-1007.0 was reported to switch HDMI 2 with 0x06 instead. If the monitor did not switch, check the firmware version in the OSD.",
   "assumed": true
 }
