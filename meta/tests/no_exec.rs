@@ -23,9 +23,9 @@
 //! cargo.
 //!
 //! Plain comment lines are not code, so they are skipped: the docs may name what the code may not.
-//! Doc comments are prose too, except the code in their fenced and indented blocks: a doctest is
-//! compiled and run by `cargo test`, and clippy does not lint it, so that code is held to the
-//! test-code list.
+//! Doc comments are prose too, except the code in their fenced (backtick or tilde) and indented blocks: a
+//! doctest is compiled and run by `cargo test`, and clippy does not lint it, so that code is held to
+//! the test-code list.
 
 /// This file: it holds the lists below, so it names everything it forbids.
 const SELF: &str = "meta/tests/no_exec.rs";
@@ -86,7 +86,7 @@ fn code_lines(text: &str) -> impl Iterator<Item = (usize, &str)> {
 /// from the marker, before rustdoc removes the common indentation of the comment, so the scan
 /// reads more as code than rustdoc does, never less.
 fn doctest_lines(text: &str) -> Vec<(usize, String)> {
-    let mut fenced = false;
+    let mut fence: Option<&str> = None;
     let mut indented = false;
     let mut after_blank = false;
     let mut lines = Vec::new();
@@ -96,18 +96,22 @@ fn doctest_lines(text: &str) -> Vec<(usize, String)> {
             .strip_prefix("///")
             .or_else(|| trimmed.strip_prefix("//!"))
         else {
-            fenced = false;
+            fence = None;
             indented = false;
             after_blank = false;
             continue;
         };
         let blank = doc.trim().is_empty();
-        if !fenced && doc.trim_start().starts_with("```") {
-            fenced = true;
+        // Rustdoc compiles both fence styles; a fence closes only with the marker that opened it.
+        let marker = ["```", "~~~"]
+            .into_iter()
+            .find(|marker| doc.trim_start().starts_with(marker));
+        if fence.is_none() && marker.is_some() {
+            fence = marker;
             indented = false;
-        } else if fenced {
-            if doc.trim_start().starts_with("```") {
-                fenced = false;
+        } else if let Some(open) = fence {
+            if marker == Some(open) {
+                fence = None;
             } else {
                 lines.push((index + 1, doc.to_owned()));
             }
@@ -407,6 +411,19 @@ fn source_cases() -> Vec<Case> {
 }
 
 /// The ways around the guard through a manifest, the meta-tests or the runner's own tests.
+/// Doctests in the fence style the other cases do not use.
+fn fence_cases() -> Vec<Case> {
+    vec![
+            (
+                "a tilde-fenced library doctest spawning, behind a backtick line inside the fence",
+                "src/backend/mod.rs",
+                "/// ~~~\n/// // ``` does not close a tilde fence\n/// std::process::Command::new(\"/usr/bin/ddcutil\").status();\n/// ~~~\npub struct Backend;"
+                    .to_owned(),
+                "src/backend/mod.rs:3: a doctest names process::",
+            ),
+    ]
+}
+
 fn other_cases(runner: &str) -> Vec<Case> {
     vec![
         (
@@ -473,7 +490,11 @@ fn each_way_to_a_process_is_caught() {
         ))
         .is_empty()
     );
-    for (name, path, text, want) in source_cases().into_iter().chain(other_cases(&runner)) {
+    for (name, path, text, want) in source_cases()
+        .into_iter()
+        .chain(fence_cases())
+        .chain(other_cases(&runner))
+    {
         let found = problems(&file(path, &text));
         assert!(
             found.iter().any(|problem| problem.contains(want)),
