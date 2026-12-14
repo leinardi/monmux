@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "outcome": "refused",
+  "writeStatus": "none",
+  "backend": "ddcutil",
+  "assumed": false,
+  "refusal": {
+    "reason": "serial-mismatch",
+    "explanation": "No attached display matches the pinned serial.",
+    "detail": "No attached display carries the requested serial.",
+    "detected": [
+      {
+        "manufacturer": "GSM",
+        "productCode": 30676,
+        "modelName": "LG ULTRAWIDE",
+        "redacted": true
+      }
+    ]
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "outcome": "refused",
+  "writeStatus": "none",
+  "backend": "ddcutil",
+  "assumed": false,
+  "refusal": {
+    "reason": "enumeration-failed",
+    "explanation": "The displays attached to this system could not be enumerated.",
+    "detail": "reading /sys/class/drm: permission denied",
+    "detected": []
+  }
+}

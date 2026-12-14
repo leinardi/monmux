@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "outcome": "refused",
+  "writeStatus": "none",
+  "backend": "ddcutil",
+  "assumed": false,
+  "refusal": {
+    "reason": "unknown-monitor",
+    "explanation": "No supported-model catalog entry matches this identity.",
+    "detected": [
+      {
+        "manufacturer": "XXX",
+        "productCode": 9985
+      }
+    ]
+  }
+}

@@ -18,6 +18,8 @@
 
 use std::path::Path;
 
+use monmux_input::Name;
+
 use crate::catalog::{self, Match, Operation};
 use crate::edid::Identity;
 
@@ -55,6 +57,23 @@ pub(crate) fn lg_operation() -> Operation {
         },
         "usb-c",
     )
+}
+
+/// The planned commands of a golden file under tests/testdata/argv/: every line that is not a
+/// comment, in order. tests/testdata/argv/README.md documents the format.
+pub(crate) fn golden_argv(golden: &str) -> Vec<&str> {
+    golden
+        .lines()
+        .filter(|line| !line.starts_with('#'))
+        .collect()
+}
+
+/// One line of a golden argv file: the fixture, the display's label, the input, then the
+/// arguments, separated by tabs.
+pub(crate) fn argv_line(fixture: &str, label: &str, input: Name, args: &[String]) -> String {
+    let mut fields = vec![fixture.to_owned(), label.to_owned(), input.to_string()];
+    fields.extend_from_slice(args);
+    fields.join("\t")
 }
 
 /// Bytes as lowercase hex, the form `--edid` takes and a SHA-256 is printed in.

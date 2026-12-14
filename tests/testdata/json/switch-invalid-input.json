@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "outcome": "invalid-request",
+  "writeStatus": "none",
+  "assumed": false,
+  "error": {
+    "kind": "argument",
+    "message": "the input is not an input name: its connector kind is not one monmux knows (a connector kind - dp, hdmi, usb-c, dvi, vga, thunderbolt - optionally followed by a port number, e.g. hdmi2; run \"monmux info\" to see the inputs of the attached monitor)"
+  }
+}

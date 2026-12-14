@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "models": [
+    {
+      "vendor": "AOC",
+      "name": "Q27P1B",
+      "fullName": "AOC Q27P1B",
+      "writeEnabled": false,
+      "identities": [],
+      "refusedIdentities": [],
+      "mechanisms": [
+        "vcp-input-source"
+      ],
+      "inputs": [
+        {
+          "name": "dp",
+          "label": "DisplayPort",
+          "mechanism": "vcp-input-source",
+          "value": 15,
+          "valueHex": "0x0F",
+          "grade": "reported",
+          "evidence": "Reported working on the exact Q27P1B by denilsonsa (ddcutil issue 385) (ddcutil 2.1.3 on Manjaro Linux, sent over DisplayPort): switching to DisplayPort with 0x0F over the standard Input Source feature (VCP 0x60) succeeded; never read back; 0x305 is read while DisplayPort is displayed; not verified here: https://github.com/rockowitz/ddcutil/issues/385"
+        },
+        {
+          "name": "hdmi",
+          "label": "HDMI",
+          "mechanism": "vcp-input-source",
+          "value": 17,
+          "valueHex": "0x11",
+          "grade": "reported",
+          "evidence": "Reported working on the exact Q27P1B by denilsonsa (ddcutil issue 385) (ddcutil 2.1.3 on Manjaro Linux, sent over DisplayPort): switching to HDMI with 0x11 over the standard Input Source feature (VCP 0x60) succeeded; never read back; 0x300 is read after the switch; not verified here: https://github.com/rockowitz/ddcutil/issues/385"
+        },
+        {
+          "name": "dvi",
+          "label": "DVI",
+          "mechanism": "vcp-input-source",
+          "value": 3,
+          "valueHex": "0x03",
+          "grade": "reported",
+          "evidence": "Reported working on the exact Q27P1B by denilsonsa (ddcutil issue 385) (ddcutil 2.1.3 on Manjaro Linux, sent over DisplayPort): switching to DVI with 0x03 over the standard Input Source feature (VCP 0x60) succeeded; never read back; 0x300 is read after the switch; not verified here: https://github.com/rockowitz/ddcutil/issues/385"
+        },
+        {
+          "name": "vga",
+          "label": "VGA",
+          "mechanism": "vcp-input-source",
+          "value": 1,
+          "valueHex": "0x01",
+          "grade": "reported",
+          "evidence": "Reported working on the exact Q27P1B by denilsonsa (ddcutil issue 385) (ddcutil 2.1.3 on Manjaro Linux, sent over DisplayPort): switching to VGA with 0x01 over the standard Input Source feature (VCP 0x60) succeeded; reads back 0x01 once the switch completes; not verified here: https://github.com/rockowitz/ddcutil/issues/385"
+        }
+      ],
+      "notes": [
+        "The reporter had two units, both connected over DisplayPort, and not enough machines to feed every input at once; each value was written and the monitor observed switching to that input. 0x02 and 0x04 also switch to VGA and DVI respectively; 0x10 and 0x12 do nothing. The capabilities string declares only 0x01 and 0x03.",
+        "Reading VCP 0x60 back returns a 16-bit status (0x300 to 0x305) that never equals the value written, and the monitor does not answer DDC for several seconds while switching. Neither matters to monmux, which never reads a monitor to confirm a switch.",
+        "EDID, as text only: manufacturer `AOC`, model string `Q27P1B`, product code 9985 (0x2701), taken from the `AOC-Q27P1B-9985.mccs` file name in the report."
+      ],
+      "sources": [
+        "https://github.com/rockowitz/ddcutil/issues/385"
+      ]
+    }
+  ],
+  "count": 1,
+  "writeEnabled": 0
+}

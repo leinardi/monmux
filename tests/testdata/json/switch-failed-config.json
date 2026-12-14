@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "outcome": "failed",
+  "writeStatus": "unknown",
+  "assumed": false,
+  "error": {
+    "kind": "config",
+    "message": "the configuration file /home/test/.config/monmux/config.yaml cannot be used: color (line 1, column 1): unknown key; the keys are serial, ddcutil_path and m1ddc_path"
+  }
+}

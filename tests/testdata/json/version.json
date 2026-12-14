@@ -1,0 +1,8 @@
+{
+  "schemaVersion": 1,
+  "version": "1.2.3",
+  "commit": "0123456789ab",
+  "date": "2026-12-01T00:00:00Z",
+  "dirty": false,
+  "target": "ARCH-OS"
+}

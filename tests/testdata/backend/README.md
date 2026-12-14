@@ -35,7 +35,8 @@ exactly as it accepts the real thing, or the fixture would prove nothing.
 3. For an EDID, recompute the block-0 checksum: the 128 bytes must sum to zero
    modulo 256, or `monmux::edid::parse` will reject the fixture.
 4. Run `make verify` (or `cargo test --workspace`). The allowlist test reads every fixture under
-   `tests/testdata/`, at any depth.
+   `tests/testdata/`, at any depth; the JSON goldens of `tests/testdata/json/` it reads as
+   documents, field by field.
 
 A fixture is committed exactly as captured. The whitespace hooks in
 `.pre-commit-config.yaml` skip `testdata/`, because a capture that a formatter

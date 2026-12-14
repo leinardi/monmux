@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "outcome": "refused",
+  "writeStatus": "none",
+  "backend": "ddcutil",
+  "assumed": false,
+  "refusal": {
+    "reason": "backend-not-ready",
+    "explanation": "The backend tool is not usable.",
+    "detail": "ddcutil was not found on PATH",
+    "detected": []
+  }
+}

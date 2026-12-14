@@ -19,6 +19,8 @@
 //! Linux only. No test runs ddcutil.
 
 mod arguments;
+#[cfg(target_os = "linux")]
+mod argv;
 mod detect;
 #[cfg(target_os = "linux")]
 mod execution;

@@ -15,8 +15,9 @@
  */
 
 //! The binary's own modules, declared from `src/main.rs` and not part of the library: the real
-//! runner and, from phase 7, the production wiring. An integration test or another crate links the
+//! runner and the production wiring. An integration test or another crate links the
 //! library only, so it cannot name anything here, and therefore cannot start a process
 //! (docs/internal/rust-port.md, "The no-exec guard").
 
 pub mod system_runner;
+pub mod wiring;

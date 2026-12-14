@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "outcome": "failed",
+  "writeStatus": "unknown",
+  "backend": "ddcutil",
+  "assumed": true,
+  "error": {
+    "kind": "execution",
+    "message": "ddcutil failed: ddcutil exited with status 1. Whether the input-switch command reached the monitor is unknown."
+  }
+}

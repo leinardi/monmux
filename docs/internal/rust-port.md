@@ -137,8 +137,10 @@ layers, built in phase 2 before any backend:
 
 1. **The real runner is not in the library.** `SystemRunner` and the production wiring live in
    binary-only modules under `src/bin_support/`. Integration tests and other crates cannot name
-   them; `cli::run` takes an explicit `Deps` (runner, backend, configuration source,
-   environment, stdout, stderr) with no `Default`.
+   them; `cli::run` takes an explicit `Deps` (the configuration source, the backend factory,
+   the build stamps, stdout and stderr) with no `Default`. The runner and the environment reach the
+   CLI only through the two factories, which `src/bin_support/wiring.rs` builds from
+   `SystemRunner`, `backend::select`, the configuration path and `PATH`.
 2. **One spawn site.** `clippy.toml` bans `std::process::Command::new`; the single call in
    `SystemRunner` carries the one `#[expect(clippy::disallowed_methods, reason = ...)]`.
 3. **Runtime refusal.** `SystemRunner` refuses under `cfg!(test)` (the binary's own unit tests)
@@ -191,6 +193,11 @@ When clap rejects the arguments, nothing it parsed is trusted: serials are alway
 `--show-serial` unmasks only after a successful parse recognised it as the flag, `--json` counts
 only as a standalone token before `--` and outside a flag's value, and the message is built from
 the error kind and the argument's name, never from the values.
+
+An `error`, in any document, is `{"kind": ..., "message": ...}`: `usage` and `argument` (exit
+64), `config`, `execution` and `warning` (exit 1). Every document is pinned by a golden under
+`tests/testdata/json/` (phase 7), every refusal reason included; its README lists them with their
+command lines and exit codes.
 
 ## Catalog ownership during coexistence
 
@@ -497,6 +504,82 @@ gets a row here. Phase 1 ports no Go test: the meta-tests it adds are new.
 | `selectbackend.TestUnsupportedPlatformsAreNamed` | `backend::select::tests::unsupported_platforms_are_named` (compiled only on an unsupported OS) and `the_unavailable_refusal_names_the_platform` | 6 |
 | `selectbackend.TestTheConcreteBackendIsWiredInOnceItExists` | `backend::select::tests::the_concrete_backend_is_wired_in` | 6 |
 | `selectbackend.TestOptionsDoNotChangeWhichPlatformIsSupported` | `backend::select::tests::options_do_not_change_which_platform_is_supported` | 6 |
+| `app.TestSwitchRunsEveryStepInOrderAndSendsOnce` | `app::tests::switch::a_switch_runs_every_step_in_order_and_sends_once` | 7 |
+| `app.TestDryRunBuildsTheCommandAndWritesNothing` | `app::tests::switch::a_dry_run_builds_the_command_and_writes_nothing` | 7 |
+| `app.TestSwitchRefusesWithTheReasonOfTheLayerThatRefused` | `app::tests::switch::a_switch_refuses_with_the_reason_of_the_layer_that_refused` | 7 |
+| `app.TestARefusedSwitchNeverWrites` | `app::tests::switch::a_refused_switch_never_writes` | 7 |
+| `app.TestAToolThatRanAndFailedIsNotARefusal` | `app::tests::switch::a_tool_that_ran_and_failed_is_not_a_refusal` | 7 |
+| `app.TestAToolThatNeverStartedStaysARefusal` | `app::tests::switch::a_tool_that_never_started_stays_a_refusal` | 7 |
+| `app.TestASerialPinSelectsTheUnitItNames` | `app::tests::switch::a_serial_pin_selects_the_unit_it_names` | 7 |
+| `app.TestSwitchWarnsBeforeItWritesWithoutIdentification` | `app::tests::switch::a_switch_warns_before_it_writes_without_identification` | 7 |
+| `app.TestSwitchStopsWhenTheWarningCannotBePrinted` | `app::tests::switch::a_switch_stops_when_the_warning_cannot_be_printed` | 7 |
+| `app.TestSwitchDoesNotWarnWhenTheDisplayWasIdentified` | `app::tests::switch::a_switch_does_not_warn_when_the_display_was_identified` | 7 |
+| `app.TestTheWarningCallbackCannotRedirectTheWrite` | `app::tests::switch::the_warning_hook_cannot_redirect_the_write` | 7 |
+| `app.TestInfoReportsEveryDisplay` | `app::tests::info::info_reports_every_display` | 7 |
+| `app.TestInfoReportsUnwritableDisplaysWithTheirStatus` | `app::tests::info::info_reports_unwritable_displays_with_their_status` | 7 |
+| `app.TestInfoNeverWrites` | `app::tests::info::info_never_writes` | 7 |
+| `app.TestInfoReportsWhatItCanWhenSomethingFailed` | `app::tests::info::info_reports_what_it_can_when_something_failed` | 7 |
+| `ddcutil.TestPlannedArgvMatchesTheGolden` (new in phase 7) | `backend::ddcutil::tests::argv::the_planned_argv_matches_the_go_golden` (Linux only) | 7 |
+| `m1ddc.TestPlannedArgvMatchesTheGolden` (new in phase 7) | `backend::m1ddc::tests::argv::the_planned_argv_matches_the_go_golden` | 7 |
+| `main.TestInfoJSONIsRedactedByDefault` | `tests/cli/info.rs`: `info_json_is_redacted_by_default` | 7 |
+| `main.TestInfoJSONPrintsPrivateDataOnlyWhenAsked` | `tests/cli/info.rs`: `info_json_prints_private_data_only_when_asked` | 7 |
+| `main.TestInfoTextListsEveryDisplay` | `tests/cli/info.rs`: `info_text_lists_every_display` | 7 |
+| `main.TestInfoReportsWhatItCanWhenTheToolIsUnusable` | `tests/cli/info.rs`: `info_reports_what_it_can_when_the_tool_is_unusable` | 7 |
+| `main.TestSwitchReportsSentAndNotConfirmed` | `tests/cli/switch.rs`: `a_switch_reports_sent_and_not_confirmed` | 7 |
+| `main.TestDryRunRedactsPrivateArgumentsByDefault` | `tests/cli/switch.rs`: `a_dry_run_redacts_private_arguments_by_default` | 7 |
+| `main.TestDryRunPrintsTheCommandVerbatimWhenAsked` | `tests/cli/switch.rs`: `a_dry_run_prints_the_command_verbatim_when_asked` | 7 |
+| `main.TestARefusalIsPrintedInFullAndExitsTwo` | `tests/cli/switch.rs`: `a_refusal_is_printed_in_full_and_exits_two` | 7 |
+| `main.TestARefusalRedactsSerialsUnlessAsked` | `tests/cli/switch.rs`: `a_refusal_redacts_serials_unless_asked` | 7 |
+| `main.TestAToolThatRanAndFailedExitsOne` | `tests/cli/switch.rs`: `a_tool_that_ran_and_failed_exits_one` | 7 |
+| `main.TestAnUnknownInputStartsNothing` | `tests/cli/usage.rs`: `an_unknown_input_starts_nothing` | 7 |
+| `main.TestAParseableInputTheModelDoesNotEnableIsRefused` | `tests/cli/switch.rs`: `a_parseable_input_the_model_does_not_enable_is_refused` | 7 |
+| `main.TestCompletionOffersEveryRecordedInput` | `tests/cli/version.rs`: `completion_offers_every_recorded_input_and_every_entry` | 7 |
+| `main.TestTheSerialFlagWinsOverTheConfiguredPin` | `tests/cli/switch.rs`: `the_serial_flag_wins_over_the_configured_pin` | 7 |
+| `main.TestTheConfiguredPinIsUsedWhenNoFlagIsGiven` | `tests/cli/switch.rs`: `the_configured_pin_is_used_when_no_flag_is_given` | 7 |
+| `main.TestABrokenConfigurationStartsNothing` | `tests/cli/switch.rs`: `a_broken_configuration_starts_nothing` | 7 |
+| `main.TestDoctorPrintsTheChecksAndWritesNothing` | `tests/cli/info.rs`: `doctor_prints_the_checks_and_writes_nothing` | 7 |
+| `main.TestVersionPrintsTheBuildMetadata` | `tests/cli/version.rs`: `version_prints_the_build_metadata` | 7 |
+| `main.TestVersionJSONDecodes` | `tests/cli/version.rs`: `version_json_decodes` | 7 |
+| `main.TestVersionJSONReplacesTheProseOutput` | `tests/cli/version.rs`: `version_json_replaces_the_prose_output` | 7 |
+| `main.TestCompletionIsAvailable` | `tests/cli/version.rs`: `completions_are_available_for_every_shell` | 7 |
+| `main.TestCatalogListIsInCatalogOrder` | `tests/cli/catalog.rs`: `catalog_list_is_in_catalog_order` | 7 |
+| `main.TestCatalogListFiltersCaseInsensitively` | `tests/cli/catalog.rs`: `catalog_list_filters_case_insensitively` | 7 |
+| `main.TestCatalogListVerboseCarriesValueAndGrade` | `tests/cli/catalog.rs`: `catalog_list_verbose_carries_value_and_grade` | 7 |
+| `main.TestCatalogListJSONDecodes` | `tests/cli/catalog.rs`: `catalog_list_json_decodes` | 7 |
+| `main.TestCatalogJSONCarriesTheInputLabelMonmuxPrints` | `tests/cli/catalog.rs`: `catalog_json_carries_the_input_label_monmux_prints` | 7 |
+| `main.TestCatalogShowPrintsAWriteEnabledEntry` | `tests/cli/catalog.rs`: `catalog_show_prints_a_write_enabled_entry` | 7 |
+| `main.TestCatalogShowPointsARecordedOnlyEntryAtTheOverride` | `tests/cli/catalog.rs`: `catalog_show_points_a_recorded_only_entry_at_the_override` | 7 |
+| `main.TestCatalogShowOfAnUnknownNameIsAnError` | `tests/cli/catalog.rs`: `catalog_show_of_an_unknown_name_is_an_argument_error` | 7 |
+| `main.TestCatalogShowOfAModelNameSuggestsTheFullName` | `tests/cli/catalog.rs`: `catalog_show_of_a_model_name_suggests_the_full_name` | 7 |
+| `main.TestCatalogShowOfANameLikeNothingExplainsTheForm` | `tests/cli/catalog.rs`: `catalog_show_of_a_name_like_nothing_explains_the_form` | 7 |
+| `main.TestSwitchRefusesAnUnidentifiedDisplayWithoutTheOverride` | `tests/cli/unsafe_model.rs`: `a_switch_refuses_an_unidentified_display_without_the_override` | 7 |
+| `main.TestSwitchWithUnsafeModelWarnsOnStderrAndDryRuns` | `tests/cli/unsafe_model.rs`: `unsafe_model_warns_on_stderr_and_dry_runs` | 7 |
+| `main.TestSwitchWithUnsafeModelSaysSoOnTheSuccessLine` | `tests/cli/unsafe_model.rs`: `unsafe_model_says_so_on_the_success_line` | 7 |
+| `main.TestAnIdentifiedSwitchSaysNothingAboutBypassing` | `tests/cli/unsafe_model.rs`: `an_identified_switch_says_nothing_about_bypassing` | 7 |
+| `main.TestSwitchWithAnUnknownUnsafeModelIsAnArgumentError` | `tests/cli/unsafe_model.rs`: `an_unknown_unsafe_model_is_an_argument_error` | 7 |
+| `main.TestSwitchWithAModelNameSuggestsTheFullName` | `tests/cli/unsafe_model.rs`: `a_model_name_alone_suggests_the_full_name` | 7 |
+| `main.TestTheConfigurationFileCannotArmTheOverride` | `tests/cli/switch.rs`: `the_configuration_file_cannot_arm_the_override` | 7 |
+| `main.TestSwitchJSONReportsSent` | `tests/cli/switch.rs`: `switch_json_reports_sent` | 7 |
+| `main.TestSwitchJSONDryRunIsNeverReportedAsSent` | `tests/cli/switch.rs`: `switch_json_dry_run_is_never_reported_as_sent` | 7 |
+| `main.TestSwitchJSONDryRunPrintsTheCommandVerbatimWhenAsked` | `tests/cli/switch.rs`: `switch_json_dry_run_prints_the_command_verbatim_when_asked` | 7 |
+| `main.TestSwitchJSONRefusalCarriesTheReasonAndExitsTwo` | `tests/cli/switch.rs`: `switch_json_refusal_carries_the_reason_and_exits_two` | 7 |
+| `main.TestSwitchJSONRefusalRedactsSerialsUnlessAsked` | `tests/cli/switch.rs`: `switch_json_refusal_redacts_serials_unless_asked` | 7 |
+| `main.TestSwitchJSONToolFailureIsUnknown` | `tests/cli/switch.rs`: `switch_json_tool_failure_is_unknown` | 7 |
+| `main.TestSwitchJSONHandlerArgumentErrorsAreFailedDocuments` | `tests/cli/usage.rs`: `switch_json_argument_errors_are_invalid_requests` | 7 |
+| `main.TestSwitchJSONDoesNotCoverCobraErrors` | `tests/cli/usage.rs`: `switch_json_covers_command_line_errors` | 7 |
+| `main.TestSwitchJSONSaysBypassedWhenTheToolThenFailed` | `tests/cli/unsafe_model.rs`: `switch_json_says_bypassed_when_the_tool_then_failed` | 7 |
+| `main.TestSwitchJSONSaysWhenIdentificationWasBypassed` | `tests/cli/unsafe_model.rs`: `switch_json_says_when_identification_was_bypassed` | 7 |
+| `main.TestASwitchPrintsTheCaveatAfterTheSentLine` | `tests/cli/caveats.rs`: `a_switch_prints_the_caveat_after_the_sent_line` | 7 |
+| `main.TestADryRunPrintsTheCaveat` | `tests/cli/caveats.rs`: `a_dry_run_prints_the_caveat` | 7 |
+| `main.TestASwitchWithNoCaveatPrintsNone` | `tests/cli/caveats.rs`: `a_switch_with_no_caveat_prints_none` | 7 |
+| `main.TestSwitchJSONCarriesTheCaveat` | `tests/cli/caveats.rs`: `switch_json_carries_the_caveat` | 7 |
+| `main.TestCatalogShowListsTheCaveats` | `tests/cli/catalog.rs`: `catalog_show_lists_the_caveats` | 7 |
+| `main.TestSwitchIdentifiesTheG95NCInPictureByPictureAndInPicture` | `tests/cli/caveats.rs`: `the_g95nc_is_identified_in_picture_by_picture_and_in_picture` | 7 |
+| `main.TestInfoReportsTheG95NCOverHDMIAsSwitchable` | `tests/cli/info.rs`: `info_reports_the_g95nc_over_hdmi_as_switchable` | 7 |
+| `main.TestCatalogShowListsEveryG95NCIdentity` | `tests/cli/catalog.rs`: `catalog_show_lists_every_g95nc_identity` | 7 |
+| `main.TestAnIdentifiedG95NCSwitchPrintsTheCaveat` | `tests/cli/caveats.rs`: `an_identified_g95nc_switch_prints_the_caveat` | 7 |
+| `main.TestTheUnsafeBannerDoesNotCallAVerifiedValueUnverified` | `tests/cli/unsafe_model.rs`: `the_banner_does_not_call_a_verified_value_unverified` | 7 |
+| `main.TestTheUnsafeBannerSaysWhatTheDisplayIs` | `tests/cli/unsafe_model.rs`: `the_banner_says_what_the_display_is` | 7 |
 
 ## Deliberate differences
 
@@ -602,9 +685,82 @@ Backends (phase 6):
   the module; until the cutover the Go test keeps covering `internal/**/testdata`, of which
   `tests/testdata/` holds byte-for-byte copies.
 
-Recorded as each phase lands; the planned ones are those of the
-[JSON 1.0 contract](#the-json-10-contract), exit 64, `completion` becoming `completions <shell>`,
-clap's error wording, the version string without `v`, and the YAML's new path.
+The orchestration (phase 7):
+
+- **A switch's result says which promise it keeps, by type.** Go's `Switch` returned an `error`
+  the CLI unwrapped; `app::switch` returns `SwitchError::Refused` (nothing written, exit 2),
+  `SwitchError::Failed` (the tool ran, the write status is unknown, exit 1) or
+  `SwitchError::Warning` (the `--unsafe-model` warning could not be printed, nothing planned,
+  exit 1). A failure reads "ddcutil failed: ddcutil exited with status 3. Whether the input-switch
+  command reached the monitor is unknown.", where Go's added the process error a second time
+  ("...: exit status 3").
+- **There is an `Outcome` only on success**, and it says `Effect::DryRun` or `Effect::Sent`
+  where Go carried two booleans and returned a zero `Outcome` beside every error. Its `model` is
+  a reference into the catalog, not a copy.
+- **The warning hook is handed shared references.** Go copied the display and the model so the
+  callback could not redirect the write; `Options::on_assumed` receives `&Display` and `&Model`,
+  so it cannot alter either, and the hook returns an `io::Result`.
+- **`info` returns its report, problem included.** Go returned `(Report, error)` and the report
+  was meaningful either way; `app::info` returns a `Report` whose `problem` is the preflight
+  refusal, else the enumeration's. A `DisplayReport` carries the `Match`, with the model inside
+  `Match::Exact`, instead of a model that was zero unless the match was exact, and the refused
+  identity's reason as an `Option`.
+- **Argv parity is pinned in files.** The Go backends' `TestPlannedArgvMatchesTheGolden`
+  (`-update` rewrites them) commits every planned command for every fixture display and enabled
+  input to `tests/testdata/argv/`, and the Rust backends' tests plan the same lines; the format is
+  in `tests/testdata/argv/README.md`.
+
+The command line (phase 7):
+
+- **Usage and argument errors exit 64**, where Go exited 1: a command line clap rejects, an input
+  that is not a connector name, an `--unsafe-model` or `catalog show` name no entry carries.
+  Nothing is opened, read or written for one.
+- **`switch --json` covers a rejected command line too.** Go's cobra errors came before the
+  handler and stayed prose on stderr with exit 1; now a command line whose `--json` stands on its
+  own before `--` and outside a flag's value gets the `invalid-request` document
+  (`writeStatus: none`, exit 64), and `info`, `version`, `catalog list` and `catalog show` get
+  `{"schemaVersion": 1, "error": {...}}`. A `--json` anywhere else leaves the error as prose. The
+  argument errors the handler raised were `failed`/`unknown` documents in Go and are
+  `invalid-request`/`none` now.
+- **The error messages of a rejected command line are monmux's**, built from clap's `ErrorKind` and
+  the argument's name as the command defines it (`unexpected argument --nonesuch`, `--serial was
+  given more than once`, `a value is required for --unsafe-model`), followed in prose by
+  `Run "monmux <command> --help" for usage.` They never echo a value: an unknown flag is named only
+  when it was typed as a flag before `--`, and a stray positional (perhaps a serial typed without
+  `--serial`) is never named. Cobra's wording (`unknown flag: --nonesuch`, `accepts 1 arg(s)`) is
+  gone, and so is clap's.
+- **A repeated `--serial` is an error.** pflag kept the last value; two pins in one command line
+  are ambiguous, so clap's refusal stands.
+- **An input that does not parse is not echoed.** Go printed `unknown connector kind "scart"`; the
+  message now says which half is wrong (the kind, or the port number) without repeating the text,
+  which may have come from after `--`.
+- **`error` is an object in every document**: `{"kind": ..., "message": ...}`, the kind one of
+  `usage`, `argument` (exit 64), `config`, `execution`, `warning` (exit 1). Go's `failed`
+  document carried a bare string.
+- **`info --json` carries the report's `problem`** (`reason`, `explanation`, `detail`) when one
+  kept it from being complete, and prints no "Not ready" line on stderr beside it; the exit is still
+  2. The text output prints that line, as Go did. A backend that cannot be opened at all
+  (`backend-unavailable`) is worded as a diagnostic by `info` and `doctor` too ("Not ready: ..."),
+  where Go printed the refusal template, "Refusing to switch input", for a command that writes
+  nothing.
+- **A redacted identity says so.** `serialNumber`, `serialString` and `modelName` are omitted when
+  absent, `serialNumber` and `serialString` also when withheld, and `"redacted": true` marks an
+  identity whose serials were withheld (an identity with none has nothing to withhold and carries
+  no flag). `model` and `refusal.detail` are omitted rather than `""`.
+- **`version`**: the JSON `version` loses a leading `v` before a digit and a `-dirty` suffix, which
+  becomes `"dirty": true`; `target` is the architecture and operating system the binary was built
+  for (`x86_64-linux`). The text line reads `monmux 1.2.3 (commit ..., built ..., x86_64-linux)`,
+  `-dirty` kept after the version. The stamps come from `buildinfo!` in the binary's wiring and
+  reach the library through `Deps::build`.
+- **`completion <shell>` is `completions <shell>`**, from clap_complete (bash, elvish, fish,
+  powershell, zsh): static scripts rather than cobra's `__complete` callback. The inputs and the
+  `--unsafe-model` and `catalog show` names are the compiled-in catalog's, offered as candidates by
+  a value parser that accepts any text, so an unknown name is still monmux's argument error.
+- **`monmux` with no command prints the help on stderr and exits 64**; `--help` prints it on stdout
+  and exits 0. Cobra printed the help and exited 0 for both.
+- **The help text is clap's layout** of the same sentences.
+
+Recorded as each phase lands; the one still planned is the YAML's new path.
 
 ## Test doubles
 
@@ -617,6 +773,11 @@ fake backend (phase 6). None has a default, and none starts a process.
 - `backend::Fake`: a `Backend` that records every call (`FakeCall`) and the operations and
   displays `execute` was given, and answers from its public fields. It runs nothing, so it needs no
   runner.
+- `tests/cli/world.rs`: `World`, one system for the CLI tests: the fake backend, handed to
+  `cli::run` by reference (`Backend` is implemented for `&B`), a configuration that is a value or
+  a scripted `ConfigError`, an optional refusal from the backend factory, and fixed build stamps.
+  Each run returns stdout, stderr and the `Exit`. The JSON goldens under `tests/testdata/json/`
+  are written by `tests/cli/goldens.rs` (`MONMUX_UPDATE_GOLDENS=1`, see its README).
 
 ## Meta-tests
 

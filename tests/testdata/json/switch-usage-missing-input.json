@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "outcome": "invalid-request",
+  "writeStatus": "none",
+  "assumed": false,
+  "error": {
+    "kind": "usage",
+    "message": "missing required argument <INPUT>"
+  }
+}

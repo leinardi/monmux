@@ -1,0 +1,7 @@
+{
+  "schemaVersion": 1,
+  "error": {
+    "kind": "argument",
+    "message": "no catalog entry is named \"38WR85QC-W\"; did you mean \"LG/38WR85QC-W\"? (a name is VENDOR/MODEL, the first two columns of \"monmux catalog list\" joined with a slash)"
+  }
+}
