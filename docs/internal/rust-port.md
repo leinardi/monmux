@@ -220,6 +220,33 @@ gets a row here. Phase 1 ports no Go test: the meta-tests it adds are new.
 | `exec.TestFakeCanAnswerTheSameCommandTwiceDifferently` | `backend::exec::tests::the_same_command_can_answer_differently_the_second_time` | 2 |
 | `exec.TestFakeFuncAnswersEveryCall` | `backend::exec::tests::an_answer_function_answers_every_call` | 2 |
 | `exec_test.TestNoTestFileCanStartAProcess` | `meta/tests/no_exec.rs`: `no_test_can_start_a_process`, `each_way_to_a_process_is_caught` | 2 |
+| `input.TestParseAcceptsAKindAndAnOptionalNumber` | `monmux_input::tests::a_kind_and_an_optional_number_parse_and_print_back` | 3 |
+| `input.TestParseRejectsAnythingElse` | `monmux_input::tests::anything_else_is_refused` | 3 |
+| `input.TestLabelsDeriveFromTheParts` | `monmux_input::tests::labels_derive_from_the_parts` | 3 |
+| `input.TestEveryKindHasItsOwnLabel` | `monmux_input::tests::every_kind_has_its_own_label` | 3 |
+| `input.TestCompareOrdersByKindThenByPort` | `monmux_input::tests::names_sort_by_kind_then_by_port` | 3 |
+| `input.TestCheckNumberingRejectsAKindWrittenBothWays` | `monmux_input::tests::a_kind_written_both_bare_and_numbered_is_refused` | 3 |
+| `input.TestKindsIsACopy` | None: `Kind::ALL` is a `const` array, copied by value | 3 |
+| `edid.TestParseFixture` | `edid::tests::the_fixture_parses_to_its_identity` | 3 |
+| `edid.TestParseIgnoresExtensionBlocks` | `edid::tests::extension_blocks_are_ignored` | 3 |
+| `edid.TestParseRejectsMalformed` | `edid::tests::malformed_blocks_are_refused` | 3 |
+| `edid.TestRedactedZeroesBothSerials` | `edid::tests::redacted_drops_both_serials_and_nothing_else` | 3 |
+| `refusal.TestEveryReasonHasItsOwnExplanation` | `refusal::tests::every_reason_has_its_own_explanation` | 3 |
+| `refusal.TestEveryRefusalStatesNoWriteHappened` | `refusal::tests::every_refusal_states_no_write_happened` | 3 |
+| `refusal.TestErrorRedactsBothSerials` | `refusal::tests::display_redacts_both_serials` | 3 |
+| `refusal.TestRenderWithShowSerialPrintsBothSerials` | `refusal::tests::render_with_show_serial_prints_both_serials` | 3 |
+| `refusal.TestRenderSaysWhenThereIsNoSerialToShow` | `refusal::tests::a_display_without_serials_says_none` | 3 |
+| `refusal.TestRenderTemplateShape` | `refusal::tests::the_template_shape` | 3 |
+| `refusal.TestRenderWithoutIdentitiesOmitsTheBlock` | `refusal::tests::no_identity_no_block` | 3 |
+| `refusal.TestRenderListsEveryDetectedMonitor` | `refusal::tests::every_detected_monitor_is_listed` | 3 |
+| `refusal.TestIsMatchesTheWrappedReason` | None: a refusal is a typed value the caller matches on, never unwrapped from an error chain | 3 |
+| `config.TestParseReadsEveryKey` | `config::tests::every_key_is_read` | 3 |
+| `config.TestParseRefusesAnUnknownKey` | `config::tests::an_unknown_key_is_refused_by_name_and_place` | 3 |
+| `config.TestParseAcceptsAnEmptyDocument` | `config::tests::an_empty_document_is_no_configuration` | 3 |
+| `config.TestLoadFromTreatsAMissingFileAsNoConfiguration` | `config::tests::a_missing_file_is_no_configuration` | 3 |
+| `config.TestLoadFromNamesTheFileItCouldNotUse` | `config::tests::an_unusable_file_is_named` | 3 |
+| `config.TestPathFollowsTheConfigurationHome` | `config::tests::the_path_follows_the_configuration_home` | 3 |
+| `config.TestLoadReadsTheFileFromTheConfigurationHome` | `config::tests::the_file_is_read_from_the_configuration_home` | 3 |
 
 ## Deliberate differences
 
@@ -243,6 +270,20 @@ The runner (phase 2):
 - **No cancellation context.** Go threaded a `context.Context` through `Run`; monmux runs one
   short-lived command at a time and an interrupt ends the whole process, so the Rust runner takes
   none.
+
+The leaves (phase 3):
+
+- **Absent EDID fields are `None`**, not `0` or `""`: `Identity::serial_number` is an
+  `Option<NonZeroU32>`, `serial_string` and `model_name` are `Option<String>`. A serial line with
+  a serial string but no number prints the string alone, where Go printed `(0x00000000)` after it.
+- **A configuration value must be text.** Go's yaml.v3 decoded an unquoted number into the string
+  field as written; config-layer reads `0123` as the number 123, so an unquoted number is refused
+  with a hint to quote it rather than silently losing a leading zero. Every problem names the key,
+  its line and column, and all of them are reported at once. A duplicate key is refused.
+- **A relative `XDG_CONFIG_HOME` or `HOME` is ignored**, as the XDG specification says; Go joined
+  it as given. Neither set is an error naming both.
+- **`Refusal` is matched, not unwrapped**: Go's `refusal.Is` searched an error chain; Rust code
+  returns the typed `Refusal` and matches on `reason`.
 
 Recorded as each phase lands; the planned ones are those of the
 [JSON 1.0 contract](#the-json-10-contract), exit 64, `completion` becoming `completions <shell>`,

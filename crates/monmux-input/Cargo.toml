@@ -1,0 +1,19 @@
+[package]
+name = "monmux-input"
+version = "0.0.0"
+description = "The grammar of a monmux input name: a connector kind and an optional port number"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish = false
+
+[lib]
+name = "monmux_input"
+
+[lints]
+workspace = true
+
+[dependencies]
+thiserror.workspace = true
