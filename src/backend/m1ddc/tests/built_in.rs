@@ -106,8 +106,8 @@ fn only_a_disp0_segment_is_the_built_in_panel() {
     }
 }
 
-/// On the M4 Max, m1ddc 1.2.0 also names the panel "Unknown Display" rather than "(null)" (seen on
-/// the phase 6 Mac checkpoint). The panel is found by its IORegistry path, never by its name, so it
+/// On the M4 Max, m1ddc 1.3.4 names the panel "Unknown Display" rather than "(null)" (seen on the
+/// phase 6 Mac checkpoint). The panel is found by its IORegistry path, never by its name, so it
 /// stays built-in and unwritable, and the name is kept as the model name rather than dropped.
 #[test]
 fn a_built_in_panel_named_unknown_display_is_still_built_in() {
