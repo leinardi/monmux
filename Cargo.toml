@@ -73,6 +73,13 @@ monmux-input.workspace = true
 config-layer.workspace = true
 # The error types: a refusal, a process that could not start, an EDID that does not parse.
 thiserror.workspace = true
+# The SHA-256 doctor reports for the binary a backend would run, so a bug report names the build.
+sha2 = { version = "0.11.3", default-features = false }
+
+# access(2) for the ddcutil backend's target check: whether /dev/i2c-N could be opened for reading
+# and writing, asked without opening it. Linux only, as the backend is.
+[target.'cfg(target_os = "linux")'.dependencies]
+rustix = { version = "1.1.6", default-features = false, features = ["fs", "std"] }
 
 [dev-dependencies]
 # The catalog tests compare the mechanisms and grades with the generator's copies.
