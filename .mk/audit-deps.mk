@@ -25,8 +25,9 @@ MK_LOCAL_AUDIT_DEPS_INCLUDED := 1
 # audit-deps-rust is cargo-deny's advisories check, as configured in deny.toml: every crate in the
 # graph against the RustSec advisory database, the same database cargo-audit reads, so cargo-audit
 # would add nothing. It is not reachability-aware: any advisory against a crate in the graph
-# counts, which is why every ignore in deny.toml carries a reason. RUST_DENY_ARGS (--workspace,
-# from make-common's rust.mk) checks every member's graph, not only the root package's. The full
+# counts, which is why every ignore in deny.toml carries a reason. RUST_DENY_ARGS (--workspace
+# --locked, set in the Makefile over make-common's rust.mk default) checks every member's graph,
+# not only the root package's, and fails on a stale Cargo.lock rather than resolving it again. The full
 # cargo-deny check (licences, bans, sources too) is rust-deny, which CI's rust-linux job and the
 # cargo-deny pre-commit hook run.
 #

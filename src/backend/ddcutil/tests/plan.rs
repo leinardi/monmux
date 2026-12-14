@@ -174,6 +174,38 @@ fn execute_refuses_when_the_edid_changed() {
     assert!(!world.wrote());
 }
 
+/// A `Display` kept across a second enumeration that found another monitor on its connector is
+/// refused, by plan and by execute, before anything is sent: the cached record is the new
+/// monitor's, and re-verifying against it alone would pass. The display the second enumeration
+/// returned is the new monitor and is written to.
+///
+/// Rust only: Go looks the record up by connector name alone.
+#[test]
+fn a_display_from_an_earlier_enumeration_is_refused_after_the_monitor_changed() {
+    let world = World::new();
+    let backend = world.backend();
+    let stale = ready(&backend).remove(0);
+    let mut swapped = LG_EDID.to_vec();
+    swapped[11] = swapped[11].wrapping_add(1); // a different product code
+    swapped[127] = checksum(&swapped);
+    write(&world.sysfs.join(CONNECTOR).join("edid"), &swapped, 0o644);
+    let fresh = backend.enumerate().expect("enumeration succeeds").remove(0);
+    assert_ne!(fresh.identity, stale.identity);
+    let refusal = backend
+        .plan(&stale, lg_operation())
+        .expect_err("the stale display is not planned for");
+    assert_eq!(refusal.reason, Reason::IdentityChanged);
+    assert_eq!(
+        refused(backend.execute(&stale, lg_operation())),
+        Reason::IdentityChanged
+    );
+    assert!(!world.wrote());
+    backend
+        .execute(&fresh, lg_operation())
+        .expect("the display the second enumeration found");
+    assert!(world.wrote());
+}
+
 /// Go: `TestDisplayPortPrefersItsConnectorLocalAUXBus`
 #[test]
 fn display_port_prefers_its_connector_local_aux_bus() {

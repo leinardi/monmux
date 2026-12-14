@@ -22,8 +22,9 @@
 # neither is an error rather than an empty baseline: diffing against nothing would report every
 # entry as new and hide what the release really changes. Only the first release, which has no
 # predecessor at all, compares against the empty catalog, and it says so by name with
-# --first-release, which is refused as soon as any strict vX.Y.Z release tag exists: an empty or
-# missing tag from a caller is an error, never a quiet empty baseline.
+# --first-release, which is refused as soon as any strict vX.Y.Z release tag exists (the release
+# workflow's RELEASE_TAG_REGEX: no leading zeros): an empty or missing tag from a caller is an
+# error, never a quiet empty baseline.
 #
 # It reads git objects and nothing else; it never runs monmux, ddcutil or m1ddc.
 # scripts/previous-catalog.test.sh exercises it against scratch repositories.
@@ -57,7 +58,9 @@ case "$1" in
 		printf 'previous-catalog: git tag failed\n' >&2
 		exit 1
 	fi
-	releases="$(awk '/^v[0-9]+[.][0-9]+[.][0-9]+$/' <<<"${tags}" | paste -sd ' ' -)"
+	# The release workflow's RELEASE_TAG_REGEX (.github/workflows/release.yaml): strict SemVer core,
+	# no leading zeros, so a tag the workflow does not count as a release does not count here either.
+	releases="$(awk '/^v(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)[.](0|[1-9][0-9]*)$/' <<<"${tags}" | paste -sd ' ' -)"
 	if [[ -n ${releases} ]]; then
 		printf 'previous-catalog: --first-release, but release tags exist (%s); name the predecessor\n' \
 			"${releases}" >&2

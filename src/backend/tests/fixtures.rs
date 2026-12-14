@@ -64,6 +64,7 @@ fn fixtures_carry_only_synthetic_serials() {
         fixtures.len()
     );
     let mut problems = Vec::new();
+    let mut text_edids = 0;
     for path in &fixtures {
         let contents = fs::read(path).expect("a readable fixture");
         let extension = path.extension().and_then(|extension| extension.to_str());
@@ -72,9 +73,16 @@ fn fixtures_carry_only_synthetic_serials() {
         } else if extension == Some("json") {
             problems.extend(json_problems(path, &String::from_utf8_lossy(&contents)));
         } else {
-            problems.extend(text_problems(path, &String::from_utf8_lossy(&contents)));
+            let text = String::from_utf8_lossy(&contents);
+            text_edids += dumped_edids(&text).len() + hex_edids(&text).len();
+            problems.extend(text_problems(path, &text));
         }
     }
+    // The two detect captures dump an EDID each and the argv golden passes them as --edid.
+    assert!(
+        text_edids >= 3,
+        "decoded only {text_edids} EDIDs in the text captures; the EDID check proves nothing"
+    );
     assert!(problems.is_empty(), "{problems:#?}");
 }
 
@@ -108,13 +116,30 @@ fn edid_problems(path: &Path, contents: &[u8]) -> Vec<String> {
 }
 
 /// The problems of a text fixture: every serial and every UUID in it must be a documented
-/// synthetic value.
+/// synthetic value, and so must the serials of every EDID it holds as hex, a dump's rows or one
+/// unbroken string: a capture whose labelled serial lines were sanitized can still carry the real
+/// serial in its EDID bytes.
 fn text_problems(path: &Path, contents: &str) -> Vec<String> {
     let mut problems: Vec<String> = uuid_like(contents)
         .into_iter()
         .filter(|uuid| !allowed_uuid(uuid))
         .map(|uuid| format!("{} carries the UUID {uuid}", path.display()))
         .collect();
+    for (line, block) in dumped_edids(contents)
+        .into_iter()
+        .chain(hex_edids(contents))
+    {
+        match block {
+            Some(block) => problems.extend(edid_problems(
+                &PathBuf::from(format!("{}:{line}", path.display())),
+                &block,
+            )),
+            None => problems.push(format!(
+                "{}:{line} holds an EDID cut short; a fixture's EDID must be whole to be checked",
+                path.display()
+            )),
+        }
+    }
     for line in contents.split('\n') {
         let Some(value) = serial_value(line) else {
             continue;
@@ -138,6 +163,99 @@ fn text_problems(path: &Path, contents: &str) -> Vec<String> {
         }
     }
     problems
+}
+
+/// The length of an EDID block.
+const EDID_BLOCK: usize = 128;
+/// How every EDID starts.
+const EDID_HEADER: &str = "00ffffffffffff00";
+
+/// The EDID blocks of a hex dump, as `ddcutil detect --verbose` prints one: rows of an offset
+/// (`+0000`) and sixteen bytes. A dump starts at offset 0 and its first 128 bytes are the block,
+/// by the line it starts on; `None` for a dump that stops before the block is whole.
+fn dumped_edids(contents: &str) -> Vec<(usize, Option<Vec<u8>>)> {
+    let mut found = Vec::new();
+    let mut current: Option<(usize, Vec<u8>)> = None;
+    for (index, line) in contents.lines().enumerate() {
+        let Some((offset, bytes)) = dump_row(line) else {
+            if let Some((start, _)) = current.take() {
+                found.push((start, None));
+            }
+            continue;
+        };
+        if offset == 0 {
+            if let Some((start, _)) = current.take() {
+                found.push((start, None));
+            }
+            current = Some((index + 1, Vec::with_capacity(EDID_BLOCK)));
+        }
+        let Some((start, block)) = current.as_mut() else {
+            continue;
+        };
+        if offset != block.len() {
+            found.push((*start, None));
+            current = None;
+            continue;
+        }
+        block.extend(bytes);
+        if block.len() >= EDID_BLOCK {
+            block.truncate(EDID_BLOCK);
+            if let Some((start, block)) = current.take() {
+                found.push((start, Some(block)));
+            }
+        }
+    }
+    if let Some((start, _)) = current {
+        found.push((start, None));
+    }
+    found
+}
+
+/// One row of a hex dump: its offset and its sixteen bytes. `None` for any other line, the dump's
+/// column header (`+0  +4 ...`) included.
+fn dump_row(line: &str) -> Option<(usize, Vec<u8>)> {
+    let mut tokens = line.split_whitespace();
+    let offset = usize::from_str_radix(tokens.next()?.strip_prefix('+')?, 16).ok()?;
+    let bytes = tokens
+        .take(16)
+        .map(|token| {
+            (token.len() == 2)
+                .then(|| u8::from_str_radix(token, 16).ok())
+                .flatten()
+        })
+        .collect::<Option<Vec<u8>>>()?;
+    (bytes.len() == 16).then_some((offset, bytes))
+}
+
+/// The EDID blocks written as one unbroken hex string (ddcutil's `--edid` argument), found by their
+/// header, by the line they are on; `None` for one cut short.
+fn hex_edids(contents: &str) -> Vec<(usize, Option<Vec<u8>>)> {
+    let mut found = Vec::new();
+    for (index, line) in contents.lines().enumerate() {
+        let lower = line.to_ascii_lowercase();
+        let mut rest = lower.as_str();
+        while let Some(at) = rest.find(EDID_HEADER) {
+            let digits: String = rest[at..]
+                .chars()
+                .take_while(char::is_ascii_hexdigit)
+                .take(EDID_BLOCK * 2)
+                .collect();
+            let block = (digits.len() == EDID_BLOCK * 2).then(|| {
+                digits
+                    .as_bytes()
+                    .chunks(2)
+                    .filter_map(|pair| {
+                        std::str::from_utf8(pair)
+                            .ok()
+                            .and_then(|pair| u8::from_str_radix(pair, 16).ok())
+                    })
+                    .collect::<Vec<u8>>()
+            });
+            found.push((index + 1, block));
+            rest = &rest[at + digits.len().max(EDID_HEADER.len())..];
+        }
+    }
+    found
 }
 
 /// The problems of a JSON golden (tests/testdata/json/): every UUID must be the synthetic one, and
@@ -249,6 +367,61 @@ fn the_scan_refuses_a_real_looking_serial_or_uuid() {
         assert!(text_problems(fixture, contents).is_empty(), "{contents:?}");
     }
 }
+/// `block` as `ddcutil detect --verbose` dumps it: a column header and rows of sixteen bytes.
+fn dump(block: &[u8]) -> String {
+    use std::fmt::Write as _;
+    let mut text = "   EDID hex dump:\n        +0          +4          +8          +c\n".to_owned();
+    for (row, bytes) in block.chunks(16).enumerate() {
+        let bytes: Vec<String> = bytes.iter().map(|byte| format!("{byte:02x}")).collect();
+        writeln!(
+            text,
+            "+{:04x}   {}   ................",
+            row * 16,
+            bytes.join(" ")
+        )
+        .expect("writing to a string");
+    }
+    text
+}
+
+/// The synthetic EDID with another numeric serial, its checksum kept valid: an EDID that parses
+/// and carries a serial the allowlist does not hold.
+fn reserialized() -> Vec<u8> {
+    let mut block = super::LG_EDID[..EDID_BLOCK].to_vec();
+    block[12] = block[12].wrapping_add(1);
+    block[127] = block[127].wrapping_sub(1);
+    block
+}
+
+/// An EDID inside a text capture is decoded and held to the allowlist, whether dumped in rows or
+/// written as one hex string, and one cut short is refused rather than skipped; the synthetic EDID
+/// passes either way.
+#[test]
+fn the_scan_decodes_the_edids_of_a_text_capture() {
+    let fixture = Path::new("capture.txt");
+    let synthetic = &super::LG_EDID[..EDID_BLOCK];
+    let other = reserialized();
+    assert!(edid::parse(&other).is_ok(), "the altered EDID still parses");
+    for contents in [
+        dump(&other),
+        format!("--edid {} setvcp 0x60 0x12\n", super::hex(&other)),
+        dump(&synthetic[..96]),
+        format!("--edid {}\n", &super::hex(synthetic)[..200]),
+    ] {
+        assert!(!text_problems(fixture, &contents).is_empty(), "{contents}");
+    }
+    for contents in [
+        dump(synthetic),
+        format!("--edid {} setvcp 0x60 0x12\n", super::hex(synthetic)),
+    ] {
+        assert!(
+            text_problems(fixture, &contents).is_empty(),
+            "{:?}",
+            text_problems(fixture, &contents)
+        );
+    }
+}
+
 /// The JSON scan refuses a real-looking serial in either identity field, and any other field that
 /// names a serial.
 #[test]

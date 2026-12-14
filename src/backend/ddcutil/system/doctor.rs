@@ -16,6 +16,8 @@
 
 //! What the backend can see, read-only from end to end.
 
+use std::path::Path;
+
 use super::Ddcutil;
 use super::preflight::{OPTIONS_DETAIL, VERSION_DETAIL};
 use crate::backend::{Check, Display, display_count};
@@ -25,6 +27,9 @@ impl Ddcutil<'_> {
     /// checks whether each one could be written to. It writes nothing.
     pub(super) fn diagnose(&self) -> Vec<Check> {
         let mut checks = Vec::new();
+        // The path the checks below accepted, as preflight would have: the bus lookup of the
+        // display checks uses it, whether or not preflight ran.
+        let mut checked = None;
         match self.resolve_path() {
             Err(refusal) => {
                 // The tool is missing or untrusted, but the displays are still worth reporting:
@@ -35,25 +40,22 @@ impl Ddcutil<'_> {
             Ok(path) => {
                 checks.push(Check::passed("ddcutil binary", path.display().to_string()));
                 checks.push(Check::fingerprint("ddcutil sha256", &path));
-                checks.push(Check::result(
-                    "ddcutil version",
-                    &self.check_version(&path),
-                    VERSION_DETAIL,
-                ));
-                checks.push(Check::result(
-                    "ddcutil options",
-                    &self.check_options(&path),
-                    OPTIONS_DETAIL,
-                ));
+                let version = self.check_version(&path);
+                let options = self.check_options(&path);
+                checks.push(Check::result("ddcutil version", &version, VERSION_DETAIL));
+                checks.push(Check::result("ddcutil options", &options, OPTIONS_DETAIL));
+                if version.is_ok() && options.is_ok() {
+                    checked = Some(path);
+                }
             }
         }
-        checks.extend(self.display_checks());
+        checks.extend(self.display_checks(checked.as_deref()));
         checks
     }
 
-    /// One line per connected display.
-    fn display_checks(&self) -> Vec<Check> {
-        let displays = match self.list() {
+    /// One line per connected display; `tool` looks up a bus sysfs does not name.
+    fn display_checks(&self, tool: Option<&Path>) -> Vec<Check> {
+        let displays = match self.list_detecting(tool) {
             Ok(displays) => displays,
             Err(refusal) => return vec![Check::failed("displays", &refusal)],
         };

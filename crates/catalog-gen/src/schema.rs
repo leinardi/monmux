@@ -57,6 +57,7 @@ pub struct Model {
     /// Whether monmux may write to this model at all.
     pub write_enabled: bool,
     /// The recorded inputs, by the name typed on the command line.
+    #[serde(deserialize_with = "unique_inputs")]
     pub inputs: BTreeMap<String, Input>,
     /// Per-model prose.
     pub notes: Vec<String>,
@@ -260,6 +261,40 @@ impl<'de> Visitor<'de> for WrittenVisitor {
     fn visit_map<A: MapAccess<'de>>(self, mut entries: A) -> Result<Written, A::Error> {
         while entries.next_entry::<IgnoredAny, IgnoredAny>()?.is_some() {}
         Ok(Written::NotText)
+    }
+}
+
+/// Reads the inputs mapping, refusing a name that decodes to one already read. serde-saphyr's
+/// duplicate-key policy compares the YAML keys as written, so `dp` and `!tag dp` are two keys to
+/// it and one name here: collected into a map, the second would silently replace the first.
+fn unique_inputs<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<BTreeMap<String, Input>, D::Error> {
+    deserializer.deserialize_map(UniqueInputsVisitor)
+}
+
+/// Collects the inputs mapping, failing on a name already present.
+struct UniqueInputsVisitor;
+
+impl<'de> Visitor<'de> for UniqueInputsVisitor {
+    type Value = BTreeMap<String, Input>;
+
+    fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("a mapping of input names to inputs")
+    }
+
+    fn visit_map<A: MapAccess<'de>>(self, mut entries: A) -> Result<Self::Value, A::Error> {
+        let mut inputs = BTreeMap::new();
+        while let Some(name) = entries.next_key::<String>()? {
+            if inputs.contains_key(&name) {
+                return Err(serde::de::Error::custom(format!(
+                    "duplicate input {name:?}"
+                )));
+            }
+            let input = entries.next_value::<Input>()?;
+            inputs.insert(name, input);
+        }
+        Ok(inputs)
     }
 }
 

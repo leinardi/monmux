@@ -39,10 +39,18 @@ The serials and UUIDs are the synthetic ones of the fixtures (`tests/testdata/ba
 
 ## Regenerating
 
-After a deliberate change to a planner or to the catalog:
+After a deliberate change to a planner or to the catalog, on Linux, which writes both files:
 
 ```bash
 go test ./internal/backend/ddcutil ./internal/backend/m1ddc -run TestPlannedArgvMatchesTheGolden -update
+```
+
+On macOS, `-update` is defined only for the m1ddc package (the ddcutil package's flag is
+registered by its Linux-only test file, and `go test` rejects an undefined flag), so only
+`m1ddc.txt` can be written there:
+
+```bash
+go test ./internal/backend/m1ddc -run TestPlannedArgvMatchesTheGolden -update
 ```
 
 Commit the result. The Rust tests then fail until the Rust planners agree.

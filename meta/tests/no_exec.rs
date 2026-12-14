@@ -23,8 +23,9 @@
 //! cargo.
 //!
 //! Plain comment lines are not code, so they are skipped: the docs may name what the code may not.
-//! Doc comments are prose too, except the code in their fenced blocks: a doctest is compiled and
-//! run by `cargo test`, and clippy does not lint it, so that code is held to the test-code list.
+//! Doc comments are prose too, except the code in their fenced and indented blocks: a doctest is
+//! compiled and run by `cargo test`, and clippy does not lint it, so that code is held to the
+//! test-code list.
 
 /// This file: it holds the lists below, so it names everything it forbids.
 const SELF: &str = "meta/tests/no_exec.rs";
@@ -59,6 +60,7 @@ const META_FORBIDDEN: &[&str] = &[
     "ScratchRepo",
     "scratch::",
     ".tracked(",
+    "::tracked",
     "tracked_or_new",
     "boundary::",
     "git_command",
@@ -77,10 +79,16 @@ fn code_lines(text: &str) -> impl Iterator<Item = (usize, &str)> {
         .filter(|(_, line)| !line.trim_start().starts_with("//"))
 }
 
-/// The code lines inside the fenced blocks of `text`'s doc comments (`///` and `//!`): the
-/// doctests.
+/// The code lines of `text`'s doc comments (`///` and `//!`): the doctests. A fenced block is one,
+/// and so is an indented block, which rustdoc compiles and runs as well: a line indented four
+/// columns or more after the comment marker, opened by a blank doc line (an indented line cannot
+/// interrupt a paragraph) and running on over indented and blank lines. Indentation is counted
+/// from the marker, before rustdoc removes the common indentation of the comment, so the scan
+/// reads more as code than rustdoc does, never less.
 fn doctest_lines(text: &str) -> Vec<(usize, String)> {
     let mut fenced = false;
+    let mut indented = false;
+    let mut after_blank = false;
     let mut lines = Vec::new();
     for (index, line) in text.lines().enumerate() {
         let trimmed = line.trim_start();
@@ -89,15 +97,42 @@ fn doctest_lines(text: &str) -> Vec<(usize, String)> {
             .or_else(|| trimmed.strip_prefix("//!"))
         else {
             fenced = false;
+            indented = false;
+            after_blank = false;
             continue;
         };
-        if doc.trim_start().starts_with("```") {
-            fenced = !fenced;
+        let blank = doc.trim().is_empty();
+        if !fenced && doc.trim_start().starts_with("```") {
+            fenced = true;
+            indented = false;
         } else if fenced {
+            if doc.trim_start().starts_with("```") {
+                fenced = false;
+            } else {
+                lines.push((index + 1, doc.to_owned()));
+            }
+        } else if !blank && indentation(doc) >= 4 && (indented || after_blank) {
+            indented = true;
             lines.push((index + 1, doc.to_owned()));
+        } else if !blank {
+            indented = false;
         }
+        after_blank = blank;
     }
     lines
+}
+
+/// The columns of leading whitespace of a doc line, a tab counting to the next multiple of four.
+fn indentation(doc: &str) -> usize {
+    let mut columns = 0;
+    for character in doc.chars() {
+        match character {
+            ' ' => columns += 1,
+            '\t' => columns += 4 - columns % 4,
+            _ => break,
+        }
+    }
+    columns
 }
 
 /// Every line of `text` (lines numbered from `first`) that names one of `forbidden`.
@@ -331,6 +366,20 @@ fn source_cases() -> Vec<Case> {
             "src/backend/mod.rs:2: a doctest names process::",
         ),
         (
+            "an indented library doctest spawning",
+            "src/backend/mod.rs",
+            "/// Runs it:\n///\n///     std::process::Command::new(\"/usr/bin/ddcutil\").status();\npub struct Backend;"
+                .to_owned(),
+            "src/backend/mod.rs:3: a doctest names process::",
+        ),
+        (
+            "an indented module doctest spawning, on its block's second line",
+            "src/lib.rs",
+            "//! Runs it:\n//!\n//!     let path = \"/usr/bin/ddcutil\";\n//!\n//!     Command::new(path).status();\n"
+                .to_owned(),
+            "src/lib.rs:5: a doctest names Command::new",
+        ),
+        (
             "a bench running the binary",
             "benches/switch.rs",
             "let path = env!(\"CARGO_BIN_EXE_monmux\");".to_owned(),
@@ -373,6 +422,12 @@ fn other_cases(runner: &str) -> Vec<Case> {
             "depends on assert_cmd",
         ),
         (
+            "a meta-test listing files through git, as an associated function",
+            "meta/tests/x.rs",
+            "let files = repo_meta::Repo::tracked(&meta::repo(), &[]);".to_owned(),
+            "names ::tracked",
+        ),
+        (
             "a meta-test running git",
             "meta/tests/x.rs",
             "let scratch = ScratchRepo::new();".to_owned(),
@@ -407,6 +462,14 @@ fn each_way_to_a_process_is_caught() {
         problems(&file(
             "src/lib.rs",
             "//! the real runner is in src/bin_support/"
+        ))
+        .is_empty()
+    );
+    // An indented line that continues a paragraph is prose, not an indented code block.
+    assert!(
+        problems(&file(
+            "src/lib.rs",
+            "//! Nothing here calls\n//!     Command::new; the binary's runner does.\n"
         ))
         .is_empty()
     );

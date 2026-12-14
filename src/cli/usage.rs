@@ -211,8 +211,10 @@ pub(super) fn reject(
         }
         ErrorKind::DisplayHelpOnMissingArgumentOrSubcommand => {
             // The help is clap's rendering of monmux's own definitions: it echoes nothing typed.
-            let _ = stderr.write_all(error.render().to_string().as_bytes());
-            Exit::Usage
+            match stderr.write_all(error.render().to_string().as_bytes()) {
+                Ok(()) => Exit::Usage,
+                Err(failure) => report_write_failure(stderr, "the help", &failure),
+            }
         }
         ErrorKind::InvalidValue
         | ErrorKind::UnknownArgument

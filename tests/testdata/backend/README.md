@@ -25,6 +25,10 @@ m1ddc prints its numeric fields twice, in decimal and in hex, and prints `(null)
 for a value the IORegistry did not supply; both forms are accepted for a serial,
 and nothing else is.
 
+An EDID a text capture holds as hex, a `ddcutil detect --verbose` dump's rows or an `--edid`
+argument, is decoded and held to the same two EDID serials, so sanitizing the labelled serial lines
+alone is not enough; an EDID cut short is refused rather than skipped.
+
 The values are format-valid rather than obviously fake: a parser must accept them
 exactly as it accepts the real thing, or the fixture would prove nothing.
 
