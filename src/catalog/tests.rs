@@ -523,6 +523,34 @@ fn a_refused_identity_claimed_twice_is_ambiguous() {
     );
 }
 
+/// The test-only constructors other modules' tests build hand-made entries with: they build exactly
+/// what the table holds, and grafting refused fingerprints changes nothing else about an entry.
+#[test]
+fn the_test_constructors_build_what_the_table_holds() {
+    static REFUSED: [RefusedIdentity; 1] = [RefusedIdentity::new(
+        Identity::new("ACM", 0x0002, Some("ACME PBP")),
+        "Picture-by-picture is on.",
+    )];
+    assert_eq!(
+        Identity::new("GSM", 0x77D3, Some("LG ULTRAWIDE")),
+        identity("GSM", 0x77D3, Some("LG ULTRAWIDE"))
+    );
+    assert_eq!(REFUSED[..], *REFUSING[0].refused_identities());
+    let grafted = REFUSING[1].with_refused_identities(&REFUSED);
+    assert_eq!(grafted.refused_identities(), &REFUSED[..]);
+    assert_eq!(
+        grafted,
+        Model {
+            refused_identities: &REFUSED,
+            ..REFUSING[1]
+        }
+    );
+    assert_eq!(
+        grafted.identity_refusal(&display("ACM", 0x0002, Some("ACME PBP"))),
+        Some("Picture-by-picture is on.")
+    );
+}
+
 // --- Find and unsafe_operation: the two lookups --unsafe-model reaches for ---
 
 /// A model name can itself contain a space, so `Vendor Name` matches on the whole string.

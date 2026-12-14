@@ -434,6 +434,46 @@ impl fmt::Display for Match<'_> {
     }
 }
 
+/// Hand-made catalog values for the tests of other modules, which cannot reach the private fields.
+/// Test builds only: production code has no way to build a fingerprint or alter an entry.
+#[cfg(test)]
+impl Identity {
+    /// A fingerprint.
+    pub(crate) const fn new(
+        manufacturer: &'static str,
+        product_code: u16,
+        model_name: Option<&'static str>,
+    ) -> Self {
+        Self {
+            manufacturer,
+            product_code,
+            model_name,
+        }
+    }
+}
+
+#[cfg(test)]
+impl RefusedIdentity {
+    /// A refused fingerprint and its reason.
+    pub(crate) const fn new(identity: Identity, reason: &'static str) -> Self {
+        Self { identity, reason }
+    }
+}
+
+#[cfg(test)]
+impl Model {
+    /// A copy of this entry that refuses `refused`, in place of what it refused before.
+    pub(crate) const fn with_refused_identities(
+        self,
+        refused_identities: &'static [RefusedIdentity],
+    ) -> Self {
+        Self {
+            refused_identities,
+            ..self
+        }
+    }
+}
+
 /// Every catalog entry, in catalog order.
 #[must_use]
 pub fn models() -> &'static [Model] {
@@ -447,8 +487,12 @@ pub fn match_identity(identity: &edid::Identity) -> Match<'static> {
 }
 
 /// [`match_identity`] against any set of entries, so the ambiguous branch can be tested with a
-/// catalog that has the collision the real one must not have.
-fn match_in<'catalog>(identity: &edid::Identity, entries: &'catalog [Model]) -> Match<'catalog> {
+/// catalog that has the collision the real one must not have. Crate-visible for the policy's own
+/// tests of that branch; the entries can only come from this module, so it cannot introduce one.
+pub(crate) fn match_in<'catalog>(
+    identity: &edid::Identity,
+    entries: &'catalog [Model],
+) -> Match<'catalog> {
     let mut found = entries.iter().filter(|model| model.matches(identity));
     match (found.next(), found.next()) {
         (None, _) => Match::None,

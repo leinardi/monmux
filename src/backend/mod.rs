@@ -15,6 +15,10 @@
  */
 
 //! What monmux knows about the tools it drives. Phase 2 brings the runner, the one boundary between
-//! monmux and an external program; the `Backend` trait, ddcutil and m1ddc follow in phase 6.
+//! monmux and an external program, and phase 5 the [`Display`] the policy decides over; the
+//! `Backend` trait, ddcutil and m1ddc follow in phase 6.
 
+mod display;
 pub mod exec;
+
+pub use display::{Display, Status};
