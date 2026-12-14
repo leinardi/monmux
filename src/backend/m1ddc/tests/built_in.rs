@@ -106,6 +106,34 @@ fn only_a_disp0_segment_is_the_built_in_panel() {
     }
 }
 
+/// On the M4 Max, m1ddc 1.2.0 also names the panel "Unknown Display" rather than "(null)" (seen on
+/// the phase 6 Mac checkpoint). The panel is found by its IORegistry path, never by its name, so it
+/// stays built-in and unwritable, and the name is kept as the model name rather than dropped.
+#[test]
+fn a_built_in_panel_named_unknown_display_is_still_built_in() {
+    let listing = BUILT_IN_H16G
+        .replace("[2] (null) (", "[2] Unknown Display (")
+        .replace(
+            " - Product name:  (null)",
+            " - Product name:  Unknown Display",
+        );
+    assert_ne!(
+        listing, BUILT_IN_H16G,
+        "the capture no longer has the lines this test renames"
+    );
+    let (panel, external) = capture(&listing);
+    assert!(!panel.display.writable);
+    assert_eq!(panel.display.status, Status::BuiltIn);
+    assert_eq!(
+        panel.display.identity.model_name.as_deref(),
+        Some("Unknown Display")
+    );
+    assert!(external.display.writable);
+    let decision =
+        policy::resolve(&displays(&[panel, external.clone()]), &assumed()).expect("a decision");
+    assert_eq!(Some(&decision.display().handle), external.uuid.as_ref());
+}
+
 /// A panel macOS gave no UUID is still a panel, and says so.
 ///
 /// Go: `TestABuiltInPanelWithoutAUUIDSaysItIsBuiltIn`
