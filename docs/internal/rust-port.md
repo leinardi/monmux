@@ -115,7 +115,7 @@ The layout of swarm-scheduler-exporter and gotilert:
 | `src/edid.rs` | The block-0 parser; keeps no raw bytes |
 | `src/catalog/` | The catalog types and the generated `models_gen.rs` |
 | `src/policy.rs` | The pure decision, the `--unsafe-model` path included |
-| `src/backend/` | The `Backend` trait, the runner and `Execution`, ddcutil and m1ddc |
+| `src/backend/` | The `Backend` trait, `Display`, the runner and `Execution`, ddcutil and m1ddc |
 | `src/app/` | Orchestration: preflight, enumerate, resolve, ready, plan, execute; `info` |
 | `src/config.rs` | The three keys, unknown keys refused, the XDG path on both OSes |
 | `crates/monmux-input/` | The grammar of an input name, shared by the catalog and the generator |
@@ -370,6 +370,29 @@ gets a row here. Phase 1 ports no Go test: the meta-tests it adds are new.
 | `relnotes.TestRunNeedsTwoCatalogFiles` | `catalog_gen::tests::relnotes::two_catalog_files_are_needed` | 4 |
 | `relnotes.TestRunReportsAMalformedCatalog` | `catalog_gen::tests::relnotes::a_malformed_catalog_is_reported` | 4 |
 | `relnotes.TestIdentityTransitionsAreEnablingOnlyWhenTheyAllowAWrite` | `catalog_gen::tests::relnotes::identity_transitions_are_enabling_only_when_they_allow_a_write` | 4 |
+| `policy.TestResolveSwitchesASupportedDisplay` | `policy::tests::a_supported_display_is_switched` | 5 |
+| `policy.TestResolveIgnoresUnrelatedDisplays` | `policy::tests::unrelated_displays_are_ignored` | 5 |
+| `policy.TestResolveRefusals` | `policy::tests::refusals` | 5 |
+| `policy.TestSerialPinSelectsTheRequestedUnit` | `policy::tests::a_serial_pin_selects_the_requested_unit` | 5 |
+| `policy.TestSerialPinTrimsSurroundingWhitespaceOnBothSides` | `policy::tests::a_serial_pin_trims_surrounding_whitespace_on_both_sides` | 5 |
+| `policy.TestSerialPinIsCaseSensitive` | `policy::tests::a_serial_pin_is_case_sensitive` | 5 |
+| `policy.TestSerialPinNeverUsesTheNumericSerial` | `policy::tests::a_serial_pin_never_uses_the_numeric_serial` | 5 |
+| `policy.TestUnwritableDisplaysAreNeverSelected` | `policy::tests::unwritable_displays_are_never_selected` | 5 |
+| `policy.TestRefusalsRedactSerialsByDefault` | `policy::tests::refusals_redact_serials_by_default` | 5 |
+| `policy.TestAssumeWritesToAnUnidentifiedDisplay` | `policy::tests::an_assumed_model_writes_to_an_unidentified_display` | 5 |
+| `policy.TestAnIdentifiedSwitchIsNotMarkedAssumed` | `policy::tests::an_identified_switch_is_not_marked_assumed` | 5 |
+| `policy.TestAssumeRefusesMoreThanOneWritableDisplay` | `policy::tests::an_assumed_model_refuses_more_than_one_writable_display` | 5 |
+| `policy.TestAssumeWritesToTheDisplayThePinSelected` | `policy::tests::an_assumed_model_writes_to_the_display_the_pin_selected` | 5 |
+| `policy.TestAssumeRefusesAnInputTheModelDoesNotRecord` | `policy::tests::an_assumed_model_refuses_an_input_it_does_not_record` | 5 |
+| `policy.TestAssumeStillRefusesAnUnwritableDisplay` | `policy::tests::an_assumed_model_still_refuses_an_unwritable_display` | 5 |
+| `policy.TestAssumeRefusesWithNoDisplaysAtAll` | `policy::tests::an_assumed_model_refuses_with_no_displays_at_all` | 5 |
+| `policy.TestAssumeRejectsAModelThatIsNotInTheCatalog` | None: `Request::assume_model` is a catalog entry, not a name, so an unknown one cannot reach the policy; the caller resolves it with `catalog::find` (phase 7) | 5 |
+| `policy.TestResolveRefusesAnAmbiguousCatalogMatch` | `policy::tests::an_ambiguous_catalog_match_is_refused` | 5 |
+| `policy.TestAnAmbiguousMatchStopsTheWholeResolution` | `policy::tests::an_ambiguous_match_stops_the_whole_resolution` | 5 |
+| `policy.TestAnAmbiguousMatchOnAnUnwritableDisplayIsStillAmbiguous` | `policy::tests::an_ambiguous_match_on_an_unwritable_display_is_still_ambiguous` | 5 |
+| `policy.TestARefusedIdentityIsRefusedForItsMode` | `policy::tests::a_refused_identity_is_refused_for_its_mode` | 5 |
+| `policy.TestAnAllowedIdentityOfAModelWithARefusedOneStillDecides` | `policy::tests::an_allowed_identity_of_a_model_with_a_refused_one_still_decides` | 5 |
+| `policy.TestARefusedDisplayStillCountsAsACandidate` | `policy::tests::a_refused_display_still_counts_as_a_candidate` | 5 |
 
 ## Deliberate differences
 
@@ -432,6 +455,21 @@ The catalog (phase 4):
 - **`catalog-gen` has no `-doc` flag** until the cutover: the Go generator writes the region of
   docs/compatibility.md, and the Rust renderer of it is only compared, byte for byte, by the parity
   test.
+
+Policy (phase 5):
+
+- **`--unsafe-model` reaches the policy as a catalog entry, not a name.** Go's
+  `Request.AssumeModel` was a string the policy looked up again, returning `ErrUnknownModel`
+  (an argument error) behind the CLI's own check; `Request::assume_model` is an
+  `Option<&Model>`, so an unknown name is unrepresentable here and is rejected by the caller,
+  through `catalog::find`, in phase 7.
+- **An empty pin is a blank pin.** Go read `Serial: ""` as no pin at all; `Request::serial` is an
+  `Option<String>`, absent only as `None`, and `Some("")` is refused with serial-mismatch like
+  any pin that is blank once trimmed, rather than quietly unpinning the request.
+- **Only `resolve` makes a `Decision`.** Go's `Decision` was a struct anyone could fill in; the
+  Rust one has private fields and accessors, so holding one means the policy produced it.
+- **`backend::Display` arrives with the policy**, its status a closed `Status` enum where Go had
+  string constants. Only the policy's tests build one until the phase 6 backends produce it.
 
 Recorded as each phase lands; the planned ones are those of the
 [JSON 1.0 contract](#the-json-10-contract), exit 64, `completion` becoming `completions <shell>`,

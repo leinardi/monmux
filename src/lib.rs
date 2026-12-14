@@ -28,4 +28,5 @@ pub mod backend;
 pub mod catalog;
 pub mod config;
 pub mod edid;
+pub mod policy;
 pub mod refusal;
