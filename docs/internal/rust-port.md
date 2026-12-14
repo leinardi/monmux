@@ -61,6 +61,8 @@ Libraries:
   contract relies on; `error-context` gives the diagnostics, which monmux rewords and redacts
   before printing (see exit 64 below).
 - thiserror 2, serde and serde_json, YAML through config-layer.
+- sha2 for the SHA-256 doctor reports of the tool binary, and rustix (`fs`, Linux only) for
+  access(2) on `/dev/i2c-N`, which std does not expose and `unsafe` may not reach (phase 6).
 - No tokio, no tracing: monmux runs one short-lived command at a time.
 
 The catalog generator (phase 4):
@@ -115,13 +117,14 @@ The layout of swarm-scheduler-exporter and gotilert:
 | `src/edid.rs` | The block-0 parser; keeps no raw bytes |
 | `src/catalog/` | The catalog types and the generated `models_gen.rs` |
 | `src/policy.rs` | The pure decision, the `--unsafe-model` path included |
-| `src/backend/` | The `Backend` trait, `Display`, the runner and `Execution`, ddcutil and m1ddc |
+| `src/backend/` | The `Backend` trait, `Display`, the runner and `Execution`, `select`, ddcutil and m1ddc |
 | `src/app/` | Orchestration: preflight, enumerate, resolve, ready, plan, execute; `info` |
 | `src/config.rs` | The three keys, unknown keys refused, the XDG path on both OSes |
 | `crates/monmux-input/` | The grammar of an input name, shared by the catalog and the generator |
 | `crates/catalog-gen/` | `catalog-gen` (YAML to `models_gen.rs`) and `relnotes`; never uses `monmux` |
 | `meta/` | Repository meta-tests, reading files only |
 | `tests/` | Integration tests driving `monmux::cli::run` in-process with explicit fakes |
+| `tests/testdata/` | The fixtures: the EDID, the ddcutil and m1ddc captures; synthetic serials only |
 
 The backends' parsers and decisions are untagged so both are tested on either host; only the code
 that needs the OS sits behind `#[cfg(target_os = ...)]`.
@@ -393,6 +396,107 @@ gets a row here. Phase 1 ports no Go test: the meta-tests it adds are new.
 | `policy.TestARefusedIdentityIsRefusedForItsMode` | `policy::tests::a_refused_identity_is_refused_for_its_mode` | 5 |
 | `policy.TestAnAllowedIdentityOfAModelWithARefusedOneStillDecides` | `policy::tests::an_allowed_identity_of_a_model_with_a_refused_one_still_decides` | 5 |
 | `policy.TestARefusedDisplayStillCountsAsACandidate` | `policy::tests::a_refused_display_still_counts_as_a_candidate` | 5 |
+| `backend.TestCommandMasksPrivateArgumentsByDefault` | `backend::tests::command::private_arguments_are_masked_by_default` | 6 |
+| `backend.TestCommandPrintsEverythingWhenAsked` | `backend::tests::command::everything_is_printed_when_asked` | 6 |
+| `backend.TestNoBackendMethodAcceptsACommand` | `backend::tests::command::no_backend_method_accepts_a_command` | 6 |
+| `backend.TestReachesFindsAWrappedCommand` | `backend::tests::command::the_scan_finds_a_wrapped_command` | 6 |
+| `backend.TestExecuteTakesAnOperation` | `backend::tests::command::execute_takes_an_operation` | 6 |
+| `backend.TestValidateOperationRejectsTheZeroValue` | None: there is no zero `Operation`; only a catalog lookup returns one (phase 4) | 6 |
+| `backend.TestValidateOperationRejectsAnUnimplementedMechanism` | `backend::tests::command::an_unimplemented_mechanism_is_invalid` | 6 |
+| `backend.TestCheckFailedShowsTheReasonAndNoIdentity` | `backend::tests::check::a_failed_check_shows_the_reason_and_no_identity` | 6 |
+| `backend.TestCheckFailedUsesAPlainErrorAsItIs` | `backend::tests::check::a_plain_error_is_shown_by_its_first_line` | 6 |
+| `backend.TestCheckResultKeepsTheDetailWhenItPasses` | `backend::tests::check::a_result_keeps_the_detail_when_it_passes` | 6 |
+| `backend.TestDisplayCountReadsAsEnglish` | `backend::tests::check::the_display_count_reads_as_english` | 6 |
+| `backend.TestFirstLine` | `backend::tests::check::the_first_line_of_a_message` | 6 |
+| `backend.TestResolveToolAcceptsATrustedBinary` | `backend::tests::toolpath::a_trusted_binary_is_accepted` | 6 |
+| `backend.TestResolveToolRequiresAnAbsoluteConfiguredPath` | `backend::tests::toolpath::a_configured_path_must_be_absolute` | 6 |
+| `backend.TestResolveToolRefusesAnUntrustedBinary` | `backend::tests::toolpath::an_untrusted_binary_is_refused` | 6 |
+| `backend.TestResolveToolFindsTheBinaryOnPath` | `backend::tests::toolpath::the_binary_is_found_on_path` | 6 |
+| `backend.TestResolveToolRefusesABinaryThatIsNotOnPath` | `backend::tests::toolpath::a_binary_that_is_not_on_path_is_refused` | 6 |
+| `backend.TestFingerprintIdentifiesTheFile` | `backend::tests::toolpath::the_fingerprint_identifies_the_file` | 6 |
+| `backend.TestFixturesCarryOnlySyntheticSerials` | `backend::tests::fixtures::fixtures_carry_only_synthetic_serials` | 6 |
+| `ddcutil.TestArgumentsAreTheSetvcpInvocation` | `backend::ddcutil::tests::arguments::the_arguments_are_the_setvcp_invocation` | 6 |
+| `ddcutil.TestDetectRunsOnlyTheReadOnlyListing` | `backend::ddcutil::tests::detect::detect_runs_only_the_read_only_listing` | 6 |
+| `ddcutil.TestParseDetectReadsBothCaptures` | `backend::ddcutil::tests::detect::both_captures_are_read` | 6 |
+| `ddcutil.TestParseDetectDropsAnUntrustworthyDump` | `backend::ddcutil::tests::detect::an_untrustworthy_dump_is_dropped` | 6 |
+| `ddcutil.TestParseDetectMarksAnInvalidDisplay` | `backend::ddcutil::tests::detect::an_invalid_display_is_marked` | 6 |
+| `ddcutil.TestBusByEDIDAcceptsOnlyOneUnambiguousMatch` | `backend::ddcutil::tests::detect::only_one_unambiguous_match_is_accepted` | 6 |
+| `ddcutil.TestGoldenCommandForTheG95NC` | `backend::ddcutil::tests::g95nc::the_golden_command_for_the_g95nc` | 6 |
+| `ddcutil.TestGoldenCommandForTheTestedModel` | `backend::ddcutil::tests::plan::the_golden_command_for_the_tested_model` | 6 |
+| `ddcutil.TestPlanRunsNothing` | `backend::ddcutil::tests::plan::plan_runs_nothing` | 6 |
+| `ddcutil.TestPlanRejectsAnOperationTheCatalogDidNotProduce` | None: an `Operation` cannot be forged | 6 |
+| `ddcutil.TestPlanRefusesBeforePreflight` | `backend::ddcutil::tests::plan::plan_refuses_before_preflight` | 6 |
+| `ddcutil.TestPlanRefusesADisplayItNeverEnumerated` | `backend::ddcutil::tests::plan::plan_refuses_a_display_it_never_enumerated` | 6 |
+| `ddcutil.TestExecuteRunsExactlyWhatPlanShowed` | `backend::ddcutil::tests::plan::execute_runs_exactly_what_plan_showed` | 6 |
+| `ddcutil.TestExecuteRunsOnceAndNeverRetries` | `backend::ddcutil::tests::plan::execute_runs_once_and_never_retries` | 6 |
+| `ddcutil.TestExecuteRefusesWhenTheEDIDChanged` | `backend::ddcutil::tests::plan::execute_refuses_when_the_edid_changed` | 6 |
+| `ddcutil.TestDisplayPortPrefersItsConnectorLocalAUXBus` | `backend::ddcutil::tests::plan::display_port_prefers_its_connector_local_aux_bus` | 6 |
+| `ddcutil.TestAmbiguousConnectorLocalBusesDoNotUseTheDDCLink` | `backend::ddcutil::tests::plan::ambiguous_connector_local_buses_do_not_use_the_ddc_link` | 6 |
+| `ddcutil.TestExecuteRefusesWhenTheDisplayMovedBus` | `backend::ddcutil::tests::plan::execute_refuses_when_the_display_moved_bus` | 6 |
+| `ddcutil.TestExecuteRefusesWhenTheDDCChannelDisappeared` | `backend::ddcutil::tests::plan::execute_refuses_when_the_ddc_channel_disappeared` | 6 |
+| `ddcutil.TestPreflightAcceptsATrustedRecentDdcutil` | `backend::ddcutil::tests::preflight::preflight_accepts_a_trusted_recent_ddcutil` | 6 |
+| `ddcutil.TestPreflightRefusals` | `backend::ddcutil::tests::preflight::preflight_refusals` | 6 |
+| `ddcutil.TestEnumerateReportsWhatItCannotWriteTo` | `backend::ddcutil::tests::preflight::enumerate_reports_what_it_cannot_write_to` | 6 |
+| `ddcutil.TestEnumerateFailsLoudlyWhenSysfsIsMissing` | `backend::ddcutil::tests::preflight::enumerate_fails_loudly_when_sysfs_is_missing` | 6 |
+| `ddcutil.TestReadyRefusesWhenTheBusIsMissing` | `backend::ddcutil::tests::preflight::ready_refuses_when_the_bus_is_missing` | 6 |
+| `ddcutil.TestReadyRefusesWhenTheBusCannotBeOpened` | `backend::ddcutil::tests::preflight::ready_refuses_when_the_bus_cannot_be_opened` | 6 |
+| `ddcutil.TestReadyAcceptsAnOpenableBus` | `backend::ddcutil::tests::preflight::ready_accepts_an_openable_bus` | 6 |
+| `ddcutil.TestDoctorReportsThePathAndFingerprintWithoutWriting` | `backend::ddcutil::tests::preflight::doctor_reports_the_path_and_fingerprint_without_writing` | 6 |
+| `ddcutil.TestDoctorNamesWhatFailedAndKeepsGoing` | `backend::ddcutil::tests::preflight::doctor_names_what_failed_and_keeps_going` | 6 |
+| `ddcutil.TestDoctorReportsAnUnreachableBus` | `backend::ddcutil::tests::preflight::doctor_reports_an_unreachable_bus` | 6 |
+| `ddcutil.TestUnwritableDisplaysAreRefusedAsSuch` | `backend::ddcutil::tests::preflight::unwritable_displays_are_refused_as_such` | 6 |
+| `ddcutil.TestAConnectorWithoutADDCLinkIsPlacedByItsEDID` | `backend::ddcutil::tests::unlinked::a_connector_without_a_ddc_link_is_placed_by_its_edid` | 6 |
+| `ddcutil.TestAmbiguousConnectorLocalBusesArePlacedByDetect` | `backend::ddcutil::tests::unlinked::ambiguous_connector_local_buses_are_placed_by_detect` | 6 |
+| `ddcutil.TestDoctorSaysTheBusCameFromDDCUtil` | `backend::ddcutil::tests::unlinked::doctor_says_the_bus_came_from_ddcutil` | 6 |
+| `ddcutil.TestAnUnplacedConnectorStaysUnwritable` | `backend::ddcutil::tests::unlinked::an_unplaced_connector_stays_unwritable` | 6 |
+| `ddcutil.TestExecuteRefusesWhenTheLookupChanged` | `backend::ddcutil::tests::unlinked::execute_refuses_when_the_lookup_changed` | 6 |
+| `ddcutil.TestALinkedConnectorNeverRunsDetect` | `backend::ddcutil::tests::unlinked::a_linked_connector_never_runs_detect` | 6 |
+| `m1ddc.TestArgumentsAreTheSetInvocation` | `backend::m1ddc::tests::arguments::the_arguments_are_the_set_invocation` | 6 |
+| `m1ddc.TestTheBuiltInPanelIsReportedAndNotWritable` | `backend::m1ddc::tests::built_in::the_built_in_panel_is_reported_and_not_writable` | 6 |
+| `m1ddc.TestOnlyADisp0SegmentIsTheBuiltInPanel` | `backend::m1ddc::tests::built_in::only_a_disp0_segment_is_the_built_in_panel` | 6 |
+| `m1ddc.TestABuiltInPanelWithoutAUUIDSaysItIsBuiltIn` | `backend::m1ddc::tests::built_in::a_built_in_panel_without_a_uuid_says_it_is_built_in` | 6 |
+| `m1ddc.TestUnsafeModelPicksTheExternalDisplayOverTheBuiltInPanel` | `backend::m1ddc::tests::built_in::unsafe_model_picks_the_external_display_over_the_built_in_panel` | 6 |
+| `m1ddc.TestUnsafeModelRefusesTheBuiltInPanelAlone` | `backend::m1ddc::tests::built_in::unsafe_model_refuses_the_built_in_panel_alone` | 6 |
+| `m1ddc.TestThePanelIsNeverAPlanTarget` | `backend::m1ddc::tests::built_in::the_panel_is_never_a_plan_target` | 6 |
+| `m1ddc.TestGoldenCommandForTheTestedModel` | `backend::m1ddc::tests::decide::the_golden_command_for_the_tested_model` | 6 |
+| `m1ddc.TestPlanRejectsAnOperationTheCatalogDidNotProduce` | None: an `Operation` cannot be forged | 6 |
+| `m1ddc.TestPlanRejectsAMechanismThisBackendDoesNotImplement` | `backend::tests::command::an_unimplemented_mechanism_is_invalid` | 6 |
+| `m1ddc.TestTheNoDisplayAnswerIsAnEmptyList` | `backend::m1ddc::tests::decide::the_no_display_answer_is_an_empty_list` | 6 |
+| `m1ddc.TestInterpretListRefusesWithTheCallersReason` | `backend::m1ddc::tests::decide::a_listing_refuses_with_the_callers_reason` | 6 |
+| `m1ddc.TestDisplaysKeepTheOrderTheToolPrinted` | `backend::m1ddc::tests::decide::displays_keep_the_order_the_tool_printed` | 6 |
+| `m1ddc.TestLookupRefusesDisplaysThatCannotBeWrittenTo` | `backend::m1ddc::tests::decide::lookup_refuses_displays_that_cannot_be_written_to` | 6 |
+| `m1ddc.TestVerifyRefusesADisplayThatIsNoLongerTheSameOne` | `backend::m1ddc::tests::decide::verify_refuses_a_display_that_is_no_longer_the_same_one` | 6 |
+| `m1ddc.TestVerifyNeverMatchesAnEmptyUUID` | `backend::m1ddc::tests::decide::verify_never_matches_an_empty_uuid` | 6 |
+| `m1ddc.TestExecutionOutcomeSeparatesNotStartedFromFailed` | `backend::m1ddc::tests::decide::the_outcome_separates_not_started_from_failed` | 6 |
+| `m1ddc.TestInstalledWhereExpected` | `backend::m1ddc::tests::decide::installed_where_expected_is_a_package_managers_location` | 6 |
+| `m1ddc.TestGoldenCommandForTheG95NC` | `backend::m1ddc::tests::g95nc::the_golden_command_for_the_g95nc` | 6 |
+| `m1ddc.TestEnumerateReportsBothDisplays` | `backend::m1ddc::tests::system::enumerate_reports_both_displays` (macOS only) | 6 |
+| `m1ddc.TestNothingWorksBeforePreflight` | `backend::m1ddc::tests::system::nothing_works_before_preflight` (macOS only) | 6 |
+| `m1ddc.TestPlanRunsNothing` | `backend::m1ddc::tests::system::plan_runs_nothing` (macOS only) | 6 |
+| `m1ddc.TestExecuteReverifiesAndSendsOneSwitch` | `backend::m1ddc::tests::system::execute_reverifies_and_sends_one_switch` (macOS only) | 6 |
+| `m1ddc.TestExecuteRefusesWhenTheIdentityChanged` | `backend::m1ddc::tests::system::execute_refuses_when_the_identity_changed` (macOS only) | 6 |
+| `m1ddc.TestExecuteRefusesAnUnwritableDisplay` | `backend::m1ddc::tests::system::execute_refuses_an_unwritable_display` (macOS only) | 6 |
+| `m1ddc.TestExecuteRejectsAnOperationTheCatalogDidNotProduce` | None: an `Operation` cannot be forged | 6 |
+| `m1ddc.TestPreflightAcceptsAMacWithNoDisplays` | `backend::m1ddc::tests::system::preflight_accepts_a_mac_with_no_displays` (macOS only) | 6 |
+| `m1ddc.TestPreflightRefusesAToolItCannotTrust` | `backend::m1ddc::tests::system::preflight_refuses_a_tool_it_cannot_trust` (macOS only) | 6 |
+| `m1ddc.TestPreflightRefusesOutputItDoesNotUnderstand` | `backend::m1ddc::tests::system::preflight_refuses_output_it_does_not_understand` (macOS only) | 6 |
+| `m1ddc.TestDoctorReportsTheBinaryAndTheDisplays` | `backend::m1ddc::tests::system::doctor_reports_the_binary_and_the_displays` (macOS only) | 6 |
+| `m1ddc.TestDoctorWritesNothing` | `backend::m1ddc::tests::system::doctor_writes_nothing` (macOS only) | 6 |
+| `m1ddc.TestDoctorPassesTheBuiltInPanel` | `backend::m1ddc::tests::system::doctor_passes_the_built_in_panel` (macOS only) | 6 |
+| `m1ddc.TestTheCapturedListYieldsTheSupportedDisplay` | `backend::m1ddc::tests::parse::the_captured_list_yields_the_supported_display` | 6 |
+| `m1ddc.TestTheCapturedListYieldsTheSameModelNameAsTheEDID` | `backend::m1ddc::tests::parse::the_captured_list_yields_the_same_model_name_as_the_edid` | 6 |
+| `m1ddc.TestTheModelNameFallsBackToTheHeaderAndThenToNothing` | `backend::m1ddc::tests::parse::the_model_name_falls_back_to_the_header_and_then_to_nothing` | 6 |
+| `m1ddc.TestTheCapturedDisplayMatchesTheCatalog` | `backend::m1ddc::tests::parse::the_captured_display_matches_the_catalog` | 6 |
+| `m1ddc.TestADisplayWithoutAUUIDIsReportedAndNotWritable` | `backend::m1ddc::tests::parse::a_display_without_a_uuid_is_reported_and_not_writable` | 6 |
+| `m1ddc.TestOnlyAUUIDShapedHandleIsAccepted` | `backend::m1ddc::tests::parse::only_a_uuid_shaped_handle_is_accepted` | 6 |
+| `m1ddc.TestAbsentFieldsStayAbsent` | `backend::m1ddc::tests::parse::absent_fields_stay_absent` | 6 |
+| `m1ddc.TestManufacturerFallsBackToTheVendorNumber` | `backend::m1ddc::tests::parse::the_manufacturer_falls_back_to_the_vendor_number` | 6 |
+| `m1ddc.TestOutputWithNoDisplayBlockIsAnError` | `backend::m1ddc::tests::parse::output_with_no_display_block_is_an_error` | 6 |
+| `m1ddc.TestTheNoDisplayMessageMatchesTheCapture` | `backend::m1ddc::tests::parse::the_no_display_message_matches_the_capture` | 6 |
+| `selectbackend.TestNewEitherReturnsABackendOrRefuses` | `backend::select::tests::select_returns_the_backend_or_refuses` | 6 |
+| `selectbackend.TestUnsupportedPlatformsAreNamed` | `backend::select::tests::unsupported_platforms_are_named` (compiled only on an unsupported OS) and `the_unavailable_refusal_names_the_platform` | 6 |
+| `selectbackend.TestTheConcreteBackendIsWiredInOnceItExists` | `backend::select::tests::the_concrete_backend_is_wired_in` | 6 |
+| `selectbackend.TestOptionsDoNotChangeWhichPlatformIsSupported` | `backend::select::tests::options_do_not_change_which_platform_is_supported` | 6 |
 
 ## Deliberate differences
 
@@ -471,6 +575,33 @@ Policy (phase 5):
 - **`backend::Display` arrives with the policy**, its status a closed `Status` enum where Go had
   string constants. Only the policy's tests build one until the phase 6 backends produce it.
 
+Backends (phase 6):
+
+- **`execute` says which promise it can keep, by type.** Go's `Execute` returned an `error`, and
+  the CLI told a refusal from a tool failure by unwrapping it; `Backend::execute` returns
+  `ExecuteError::Refused` (nothing written, exit 2) or `ExecuteError::Failed` (the tool started,
+  the write status is unknown, exit 1), and every other method returns a `Refusal`.
+- **A write killed by a signal, or whose output could not be read, is `Failed`**, never "did not
+  start": Go's `exec.Started` read the -1 exit code of a signal-killed run as "not started" and
+  refused with backend-not-ready. For the same reason an m1ddc `display list detailed` run killed by
+  a signal is refused with the caller's reason ("... failed: was terminated by signal 9") instead of
+  backend-not-ready "m1ddc did not start".
+- **The library reads no environment.** `resolve_tool` and both backends' options take the PATH
+  value the caller read (`search_path`), where Go's `exec.LookPath` read `$PATH` itself. A PATH
+  entry that is relative is still refused, with monmux's own wording rather than Go's `ErrDot`.
+- **Failure wording is Rust's.** Refusal details quote `std::io::Error` ("No such file or directory
+  (os error 2)") and the run's end ("exited with status 1", "was terminated by signal 9") where Go
+  quoted `*PathError` and "running /path: exit status 1"; a tool failure reads "ddcutil exited with
+  status 3; the write status is unknown".
+- **An m1ddc number wider than its EDID field matches nothing.** A `Model` above 65535 (or a
+  `Serial` above 2^32 - 1, or a `Vendor` above 65535) reads as 0, where Go truncated it to 16 or
+  32 bits and could land on another model's product code.
+- **The fake backend records `FakeCall` values**, not strings, and scripts its failures as
+  `Option<Refusal>` and `Option<ExecuteError>`.
+- **The fixture allowlist scans `tests/testdata/` only.** Go's scanned every `testdata` directory in
+  the module; until the cutover the Go test keeps covering `internal/**/testdata`, of which
+  `tests/testdata/` holds byte-for-byte copies.
+
 Recorded as each phase lands; the planned ones are those of the
 [JSON 1.0 contract](#the-json-10-contract), exit 64, `completion` becoming `completions <shell>`,
 clap's error wording, the version string without `v`, and the YAML's new path.
@@ -483,6 +614,9 @@ fake backend (phase 6). None has a default, and none starts a process.
 - `backend::exec::RecordingRunner`: records every call and answers from `Rule`s (a substring of
   the call's line, an `Execution`, optionally a number of times), or from a function of the call.
   An unscripted call panics.
+- `backend::Fake`: a `Backend` that records every call (`FakeCall`) and the operations and
+  displays `execute` was given, and answers from its public fields. It runs nothing, so it needs no
+  runner.
 
 ## Meta-tests
 

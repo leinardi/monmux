@@ -13,8 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-//! A display as a backend enumerates it: what the policy decides over. The phase 6 backends
-//! produce it; until then only the policy's tests build one.
+//! A display as a backend enumerates it: what the policy decides over.
 
 use std::fmt;
 

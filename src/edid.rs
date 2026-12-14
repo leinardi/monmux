@@ -36,8 +36,9 @@ const TAG_MODEL_NAME: u8 = 0xFC;
 const TAG_SERIAL_STRING: u8 = 0xFF;
 
 /// What monmux matches against its catalog, plus the two fields that identify a physical unit
-/// rather than a model. Fields the EDID does not carry are `None`.
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+/// rather than a model. Fields the EDID does not carry are `None`; the default is an identity with
+/// nothing in it, what a backend reports for a display whose EDID could not be read.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub struct Identity {
     /// The three-letter PNP manufacturer ID, such as `GSM` for LG.
     pub manufacturer: String,
