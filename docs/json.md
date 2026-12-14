@@ -185,9 +185,11 @@ when there is none. `detected` is the identities the decision was made about, re
 }
 ```
 
-A message never echoes a value from the command line: the value of `--serial`, a token after
-`--` and a token taken as a flag's value are never repeated, and an extra positional is not named,
-because it may be a serial typed without `--serial`.
+A `usage` message never echoes a value from the command line: the value of `--serial`, a token
+after `--` and a token taken as a flag's value are never repeated, and an extra positional is not
+named, because it may be a serial typed without `--serial`. An `argument` message repeats only a
+catalog name you gave (`--unsafe-model`, `catalog show`) that names no entry, so you can see what
+was looked up; an input name that does not parse is described, not repeated.
 
 ### Scope of the guarantee
 

@@ -249,8 +249,9 @@ serial (line 2, column 9): a number, not text; quote it, as in serial: "…"
 ## Exit code 64
 
 The command line was rejected before monmux opened anything: no configuration file, no backend, no
-tool. Nothing was written, and nothing was read either. The message never repeats a value you
-typed, because a stray argument may be a serial.
+tool. Nothing was written, and nothing was read either. When the command line does not parse, the
+message never repeats a value you typed, because a stray argument may be a serial. The one value
+repeated is a catalog name that names no entry, shown below.
 
 ### A command line that does not parse
 

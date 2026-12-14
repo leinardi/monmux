@@ -175,7 +175,7 @@ trailing spaces and missing final newline the real tool produced.
 ## Running them
 
 ```sh
-make verify                          # everything below, with MONMUX_NO_EXEC=1
+make verify                          # the rows below except make check, with MONMUX_NO_EXEC=1
 make verify-rust                     # build, fmt, clippy, tests and docs of the Rust workspace
 MONMUX_NO_EXEC=1 cargo test --workspace --locked
 MONMUX_NO_EXEC=1 cargo test --workspace --locked catalog::tests   # one module, by name

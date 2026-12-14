@@ -67,8 +67,10 @@ having possibly written.
 
 ## Error messages
 
-The messages are monmux's own, built from the kind of error and the name of the argument, and never
-echo a value from the command line: a stray positional may be a serial typed without `--serial`.
+The messages are monmux's own, built from the kind of error and the name of the argument. A rejected
+command line never has a value echoed back, because a stray positional may be a serial typed
+without `--serial`; the one value repeated is a catalog name that names no entry
+(`--unsafe-model`, `catalog show`).
 
 | 0.x | 1.0 |
 | --- | --- |
