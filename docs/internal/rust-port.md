@@ -207,10 +207,42 @@ rule holds on the Mac too: no `m1ddc ... set ...`, no `monmux switch` without `-
 
 ## Test mapping
 
-Each ported Rust test names the Go test it replaces in a doc comment (`/// Go: TestX`), and gets a
-row here. Phase 1 ports no Go test: the meta-tests it adds are new.
+Each ported Rust test names the Go test it replaces in a doc comment (`/// Go: \`TestX\``), and
+gets a row here. Phase 1 ports no Go test: the meta-tests it adds are new.
+
+| Go test | Rust test | Phase |
+| --- | --- | --- |
+| `exec.TestTheRealRunnerRefusesToRunInsideATest` | `bin_support::system_runner::tests::the_real_runner_refuses_to_run_in_a_test_build` | 2 |
+| `exec.TestExecutionDisabledExplainsItself` | `backend::exec::tests::execution_is_disabled_in_a_test_build_or_by_the_variable` | 2 |
+| `exec.TestStartedDistinguishesNeverRanFromExitedNonZero` | `backend::exec::tests::only_a_refusal_or_a_failed_spawn_is_not_started` | 2 |
+| `exec.TestFakeRecordsAndAnswers` | `backend::exec::tests::the_recording_runner_records_and_answers`, `an_unscripted_call_panics` | 2 |
+| `exec.TestFakeCopiesTheArgumentsItRecords` | `backend::exec::tests::the_recording_runner_keeps_its_own_copy_of_the_arguments` | 2 |
+| `exec.TestFakeCanAnswerTheSameCommandTwiceDifferently` | `backend::exec::tests::the_same_command_can_answer_differently_the_second_time` | 2 |
+| `exec.TestFakeFuncAnswersEveryCall` | `backend::exec::tests::an_answer_function_answers_every_call` | 2 |
+| `exec_test.TestNoTestFileCanStartAProcess` | `meta/tests/no_exec.rs`: `no_test_can_start_a_process`, `each_way_to_a_process_is_caught` | 2 |
 
 ## Deliberate differences
+
+The runner (phase 2):
+
+- **A process killed by a signal counts as started.** Go's `exec.Started` ended with
+  `result.ExitCode >= 0` (`internal/backend/exec/runner.go`), and the exit code came from
+  `ProcessState.ExitCode()`, which Go documents as -1 for a process a signal terminated, so a
+  signal-killed tool read as "nothing was written". Rust's `Execution` decides from the variant
+  alone: only a refusal to run or a failed spawn is `NotStarted`.
+- **A failed read of the tool's output is kept, not raised.** The real runner reads both pipes
+  itself (stderr on a scoped thread) instead of `Child::wait_with_output`, which panics on a
+  failed pipe read; the error lands in `Started::io_error`, so the outcome is "write status
+  unknown" (exit 1), never a crash.
+- **`MONMUX_NO_EXEC` disables execution when set to anything**, not only `1`: the belt errs on the
+  side of refusing.
+- **The real runner refuses a relative program** (`NotStarted::NotAbsolute`) instead of resolving it
+  through PATH; every caller already passes an absolute, trust-checked path.
+- **An unscripted call to the recording runner panics** instead of returning an error, so a test
+  cannot pass on an answer nobody wrote.
+- **No cancellation context.** Go threaded a `context.Context` through `Run`; monmux runs one
+  short-lived command at a time and an interrupt ends the whole process, so the Rust runner takes
+  none.
 
 Recorded as each phase lands; the planned ones are those of the
 [JSON 1.0 contract](#the-json-10-contract), exit 64, `completion` becoming `completions <shell>`,
@@ -220,6 +252,10 @@ clap's error wording, the version string without `v`, and the YAML's new path.
 
 Every test that would reach a tool uses an explicit fake: the recording runner (phase 2) and the
 fake backend (phase 6). None has a default, and none starts a process.
+
+- `backend::exec::RecordingRunner`: records every call and answers from `Rule`s (a substring of
+  the call's line, an `Execution`, optionally a number of times), or from a function of the call.
+  An unscripted call panics.
 
 ## Meta-tests
 
@@ -233,5 +269,6 @@ files only:
 | `rust_common_pins` | Every rust-common dependency names a `vX.Y.Z` tag and its `X.Y`, one tag for all |
 | `ci_gates` | `ci-result` needs every gate; `pre-commit-all` skips only hooks a needed job runs |
 | `vacuous_flags` | No gate carries a flag that makes it pass on nothing, the Rust flags included |
+| `no_exec` | No test, doctest, bench, example or build script reaches a process; no real runner in the library |
 
 Until the cutover the Go meta-tests under `test/` run beside them over the same files.

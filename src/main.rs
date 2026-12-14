@@ -17,4 +17,13 @@
 //! The monmux binary. Until the Rust port reaches the CLI phase it does nothing and exits 0; the Go
 //! implementation is the one that ships (docs/internal/rust-port.md).
 
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "the CLI wiring that uses SystemRunner arrives in phase 7"
+    )
+)]
+mod bin_support;
+
 fn main() {}
