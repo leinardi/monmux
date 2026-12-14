@@ -33,10 +33,11 @@ Every key is optional, and a missing file is not an error. **An unknown key is a
 that was silently ignored would leave you believing a pin is in effect when it is not, and for a
 serial pin that means writing to a monitor you meant to exclude. A key written twice is an error
 too, and so is a value that is not text: quote a serial YAML would read as a number
-(`serial: "0123"`), or its leading zero would be lost. Every unknown key and every value that is not
-text is reported at once, with its key, line and column; a duplicate key, or a file that is not
-YAML, is reported alone, before those checks run. Either way the command exits 1 having opened
-nothing else.
+(`serial: "0123"`), or its leading zero would be lost. A null or an empty value (`serial:`,
+`serial: ~`, `serial: ""`) is not an error: it leaves the key unset, as if it were not written.
+Every unknown key and every value that is not text is reported at once, with its key, line and
+column; a duplicate key, or a file that is not YAML, is reported alone, before those checks run.
+Either way the command exits 1 having opened nothing else.
 
 ## `serial`
 
@@ -51,6 +52,9 @@ The semantics are deliberately narrow:
   printed on the label on the back of the monitor, and two different units can carry the same one.
 - The comparison is **exact and case-sensitive**, after trimming whitespace from both the configured
   value and the display's.
+- An **empty or null** `serial` is no pin at all: with no `--serial` flag either, a switch is
+  decided exactly as it would be without a configuration file. Give it a value, or delete the line,
+  rather than leave it empty and expect a pin.
 - A display that exposes **no alphanumeric serial at all** cannot be pinned. Asking to pin it is
   refused with `serial-mismatch` and the detail `display exposes no alphanumeric serial`, naming the
   display, so it is clear the pin can never work for that unit rather than looking like a typo.

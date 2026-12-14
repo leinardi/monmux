@@ -125,7 +125,9 @@ a diff:
   not a connector, an unknown `--unsafe-model` or `catalog show` name) exits `64` before the
   configuration, the backend or the tool is touched. A `64` path that opened anything, or an
   argument error reached after the backend was opened, is a finding; so is a usage error exiting
-  `1` or `2`. Until the cutover a Go change keeps the 0.x contract, where a usage error exits `1`.
+  `1` or `2` — except when the error report itself cannot be written, which exits `1` as every
+  output failure does (`report_write_failure`). Until the cutover a Go change keeps the 0.x
+  contract, where a usage error exits `1`.
 - **Redaction coverage.** Refusal messages, `info`, `doctor`, dry-run command rendering, error
   strings, JSON documents (serials omitted with `"redacted": true`, `handle` and `command` masked),
   and any new output. On a rejected command line `--show-serial` must not unmask anything, and the
@@ -136,11 +138,12 @@ a diff:
   `From<u16>`, a mechanism parsed from user input, or any backend method that accepts a path, argv,
   or `Command` from a caller is critical.
 - **The JSON contract (Rust).** Every document carries `"schemaVersion": 1`; absent values are
-  omitted, never `""` or `0`; arrays are present; `error` is `{kind, message}`; the `outcome`/`writeStatus`
-  pairs and their exit codes are those of `docs/json.md`. A changed golden under
-  `tests/testdata/json/` without the matching `docs/json.md` and `docs/migration.md` change, or a
-  golden rewritten to make a failing test pass, is a finding: the GNOME extension copies those
-  files. A Go change keeps the 0.x documents, which carry no `schemaVersion`, until the cutover.
+  omitted, never `""` or `0`; arrays are present; `error` is `{kind, message}`; the
+  `outcome`/`writeStatus` pairs and their exit codes are those of `docs/json.md`. A changed golden
+  under `tests/testdata/json/` without the matching `docs/json.md` and `docs/migration.md` change,
+  or a golden rewritten to make a failing test pass, is a finding: the GNOME extension copies
+  those files. A Go change keeps the 0.x documents, which carry no `schemaVersion`, until the
+  cutover.
 - **The release pipeline.** `docs/release.md` is the list of guarantees: `require-ci-green`, the
   fresh audit required before the tag, builds in read-only jobs, provenance and a signed
   `release-manifest.json` before the tag push, a recovery that publishes only bytes the manifest
