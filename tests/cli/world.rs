@@ -17,6 +17,7 @@
 //! One invocation of monmux against the fake backend: no monitor, no configuration file and no
 //! external binary anywhere. The fake records whether anything would have been written.
 
+use std::io::{self, Write};
 use std::num::NonZeroU32;
 use std::path::PathBuf;
 
@@ -51,6 +52,25 @@ pub fn planned() -> Command {
             "0xF4",
             "0xD1",
             "--i2c-source-addr=0x50",
+            "--noverify",
+        ]
+        .map(str::to_owned)
+        .to_vec(),
+        redact: vec![1],
+    }
+}
+
+/// What the fake reports it would run for the Samsung G95NC's `hdmi2`: the vcp-input-source
+/// write, VCP 0x60 with value 0x12 and no source-address option, as the ddcutil backend plans it.
+pub fn planned_g95nc_hdmi2() -> Command {
+    Command {
+        path: PathBuf::from("/usr/bin/ddcutil"),
+        args: [
+            "--edid",
+            "00ffffffffffff004c2d5f710102030401230103",
+            "setvcp",
+            "0x60",
+            "0x12",
             "--noverify",
         ]
         .map(str::to_owned)
@@ -232,6 +252,16 @@ impl World {
     pub fn run(&self, args: &[&str]) -> Ran {
         let mut stdout = Vec::new();
         let mut stderr = Vec::new();
+        let exit = self.run_into(args, &mut stdout, &mut stderr);
+        Ran {
+            stdout: String::from_utf8(stdout).unwrap_or_else(|error| panic!("stdout: {error}")),
+            stderr: String::from_utf8(stderr).unwrap_or_else(|error| panic!("stderr: {error}")),
+            exit,
+        }
+    }
+
+    /// Runs one command line into the given streams, which a test can make fail.
+    pub fn run_into(&self, args: &[&str], stdout: &mut dyn Write, stderr: &mut dyn Write) -> Exit {
         let config = || {
             if self.config_broken {
                 Err(broken_config())
@@ -245,26 +275,34 @@ impl World {
                 None => Ok(Box::new(&self.fake)),
             }
         };
-        let exit = cli::run(
+        cli::run(
             args.iter().copied(),
             Deps {
                 config: &config,
                 backend: &backend,
                 build: self.build,
-                stdout: &mut stdout,
-                stderr: &mut stderr,
+                stdout,
+                stderr,
             },
-        );
-        Ran {
-            stdout: String::from_utf8(stdout).unwrap_or_else(|error| panic!("stdout: {error}")),
-            stderr: String::from_utf8(stderr).unwrap_or_else(|error| panic!("stderr: {error}")),
-            exit,
-        }
+        )
     }
 
     /// Whether anything was sent to a monitor.
     pub fn wrote(&self) -> bool {
         !self.fake.executed().is_empty()
+    }
+}
+
+/// An output that refuses every write, as a closed pipe does.
+pub struct Closed;
+
+impl Write for Closed {
+    fn write(&mut self, _: &[u8]) -> io::Result<usize> {
+        Err(io::Error::from(io::ErrorKind::BrokenPipe))
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
     }
 }
 

@@ -136,6 +136,20 @@ jobs:
           # The repository is public, so the tag check's git ls-remote needs no token.
           persist-credentials: false
 
+      # Temporary, until the cutover deletes the Go implementation (docs/internal/rust-port.md,
+      # cutover checklist): main carries the Rust port beside Go so the release can be dry-run, and
+      # a real release, a Dependabot one included, would ship the Rust binary as a 0.x patch. While
+      # go.mod exists only a dry run passes; deleting go.mod at the cutover lifts this step.
+      - name: Refuse a real release until the cutover
+        env:
+          DRY_RUN_INPUT: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || false }}
+        run: |
+          set -euo pipefail
+          if [ -e go.mod ] && [ "$DRY_RUN_INPUT" != "true" ]; then
+            echo "The Go implementation is still here (go.mod): only a dry run may run until the cutover. Nothing was tagged or published." >&2
+            exit 1
+          fi
+
       # The pinned toolchain, for relnotes (crates/catalog-gen).
       - name: Set up Rust
         run: rustup toolchain install --no-self-update

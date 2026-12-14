@@ -117,7 +117,8 @@ fn models_in_catalog_order_are_accepted() {
 fn the_smallest_valid_catalog_renders() {
     let rendered = generate(&valid()).expect("a valid catalog");
     for want in [
-        "//! Generated - do not edit; edit internal/catalog/models.yaml, then run `make catalog-generate`.",
+        "//! Generated - do not edit; edit internal/catalog/models.yaml, then run both\n//! `make go-generate`",
+        "and `make catalog-generate`\n//! (this file), and commit everything they change.",
         "pub(super) static MODELS: &[Model] = &[",
         "        name: \"TEST-1\",",
         "Identity { manufacturer: \"ACM\", product_code: 0x0001, model_name: None },",
@@ -169,6 +170,22 @@ fn invalid_catalogs_are_rejected() {
         (
             "a duplicate key",
             swap("    vendor: ACME", "    vendor: ACME\n    vendor: ACME"),
+            Expect::Malformed,
+        ),
+        (
+            "a duplicate input name",
+            swap(
+                "    notes:\n",
+                "      dp:\n        mechanism: lg-alt-input\n        value: 0xD1\n    notes:\n",
+            ),
+            Expect::Malformed,
+        ),
+        (
+            "a tagged input key that decodes to a name already read",
+            swap(
+                "    notes:\n",
+                "      !foo dp:\n        mechanism: lg-alt-input\n        value: 0xD1\n    notes:\n",
+            ),
             Expect::Malformed,
         ),
         (

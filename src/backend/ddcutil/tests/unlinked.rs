@@ -218,6 +218,39 @@ fn doctor_says_the_bus_came_from_ddcutil() {
     assert_eq!(check.detail, DETECTED_DETAIL);
 }
 
+/// Doctor on a backend preflight never ran looks the bus up with the path its own checks resolved,
+/// so it reports what it reports after preflight; the path stays doctor's, and a write still needs
+/// preflight.
+///
+/// Rust only: Go's doctor looks the bus up only after preflight.
+#[test]
+fn doctor_without_preflight_looks_the_bus_up_with_its_own_checked_path() {
+    let world = Unlinked::new(NVIDIA_DEVICE, &capture());
+    let backend = world.backend();
+    let check = backend
+        .doctor()
+        .into_iter()
+        .find(|check| check.name == NVIDIA_CONNECTOR)
+        .expect("doctor reports the connector");
+    assert!(check.ok, "{check:?}");
+    assert_eq!(check.detail, DETECTED_DETAIL);
+    assert!(
+        world
+            .runner
+            .lines()
+            .iter()
+            .any(|line| line.contains(DETECT_COMMAND)),
+        "{:?}",
+        world.runner.lines()
+    );
+    let display = backend.enumerate().expect("enumeration succeeds").remove(0);
+    let refusal = backend
+        .plan(&display, lg_operation())
+        .expect_err("no write path before preflight");
+    assert_eq!(refusal.reason, Reason::BackendNotReady);
+    assert!(!world.wrote());
+}
+
 /// Every way the lookup can fail leaves the connector as it was before the fallback existed:
 /// listed, unwritable, no-ddc-channel.
 ///

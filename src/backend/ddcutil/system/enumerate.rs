@@ -47,8 +47,18 @@ struct Inspected {
 
 impl Ddcutil<'_> {
     /// Lists the connected displays, the unwritable ones included, sorted by connector name, and
-    /// remembers what a write to each would need.
+    /// remembers what a write to each would need. A connector sysfs names no bus for is looked up
+    /// with the tool preflight resolved.
     pub(super) fn list(&self) -> Result<Vec<Display>, Refusal> {
+        let tool = self.tool_path().ok();
+        self.list_detecting(tool.as_deref())
+    }
+
+    /// [`Self::list`], looking a connector sysfs names no bus for up with `tool`, and leaving it
+    /// unplaced without one. Doctor passes the path its own checks resolved, so its report does not
+    /// depend on whether preflight ran; that path is used for this read-only lookup only, and a
+    /// write still needs preflight's.
+    pub(super) fn list_detecting(&self, tool: Option<&Path>) -> Result<Vec<Display>, Refusal> {
         let entries = fs::read_dir(&self.sysfs_root).map_err(|error| {
             Refusal::new(Reason::EnumerationFailed).with_detail(format!(
                 "Could not read {}: {error}",
@@ -78,7 +88,7 @@ impl Ddcutil<'_> {
             }
             displays.push(inspected.display);
         }
-        self.resolve_unlinked(&mut displays, unlinked, &mut found);
+        self.resolve_unlinked(tool, &mut displays, unlinked, &mut found);
         let statuses = displays
             .iter()
             .map(|display| (display.handle.clone(), display.status))
@@ -94,6 +104,7 @@ impl Ddcutil<'_> {
     /// single bus for. A connector it cannot place stays unwritable, with status no-ddc-channel.
     fn resolve_unlinked(
         &self,
+        tool: Option<&Path>,
         displays: &mut [Display],
         unlinked: Vec<(usize, Connector)>,
         found: &mut HashMap<String, Connector>,
@@ -101,7 +112,7 @@ impl Ddcutil<'_> {
         if unlinked.is_empty() {
             return;
         }
-        let Some(blocks) = self.detect() else {
+        let Some(blocks) = tool.and_then(|path| self.detect_with(path)) else {
             return;
         };
         for (index, connector) in unlinked {
@@ -127,9 +138,14 @@ impl Ddcutil<'_> {
     /// Runs `ddcutil detect --verbose` and parses it. Nothing is concluded from a run that failed,
     /// or before preflight resolved the tool: the connectors it would have placed stay unwritable.
     fn detect(&self) -> Option<Vec<DetectedBus>> {
-        let path = self.tool_path().ok()?;
+        self.detect_with(&self.tool_path().ok()?)
+    }
+
+    /// Runs `ddcutil detect --verbose` with the binary at `path` and parses it; `None` for a run
+    /// that failed.
+    fn detect_with(&self, path: &Path) -> Option<Vec<DetectedBus>> {
         let args = DETECT_ARGS.map(str::to_owned);
-        let execution = self.runner.run(&path, &args);
+        let execution = self.runner.run(path, &args);
         execution
             .succeeded()
             .map(|started| parse_detect(&started.stdout))

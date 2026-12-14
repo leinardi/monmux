@@ -19,8 +19,11 @@
 //! The catalog is written in `internal/catalog/models.yaml` and rendered by `catalog-gen` into
 //! `models_gen.rs`, which is committed and is what the binary compiles: the binary carries no
 //! catalog parser and reads no catalog file at run time, and no flag, configuration key or
-//! environment variable can introduce a value here. Edit the YAML, run `make catalog-generate`,
-//! and commit both; a test fails the build if they ever disagree.
+//! environment variable can introduce a value here. Edit the YAML, then run both
+//! `make go-generate` (which renders the Go table and the generated region of
+//! docs/compatibility.md) and `make catalog-generate` (which renders `models_gen.rs`), and commit
+//! every file they change: until the Rust cutover the two generators share the YAML, and tests fail
+//! the build if any rendering disagrees with it.
 //!
 //! The types enforce the fail-closed rule structurally. Every type here has private fields, so
 //! only this module and the generated table inside it can build one: an [`Operation`] is
@@ -519,12 +522,32 @@ pub fn find(name: &str) -> Option<&'static Model> {
     })
 }
 
-/// Whether two strings are equal ignoring case.
-fn equal_fold(first: &str, second: &str) -> bool {
-    first
-        .chars()
-        .flat_map(char::to_lowercase)
-        .eq(second.chars().flat_map(char::to_lowercase))
+/// Whether two strings are equal under simple Unicode case folding, as Go's `strings.EqualFold`
+/// decides it: character by character, so `ſamsung` is `Samsung` and the Kelvin sign is `k`,
+/// while a character whose case mapping is several characters (`ß` and `SS`) matches only its
+/// own one-character forms. Shared by the name lookup and `catalog show`'s suggestions.
+#[must_use]
+pub fn equal_fold(first: &str, second: &str) -> bool {
+    first.chars().map(fold).eq(second.chars().map(fold))
+}
+
+/// A character's simple case fold, the one member of its case orbit every member maps to: its
+/// uppercase form lowercased, each step taken only when it is one character. Checked against Go's
+/// `unicode.SimpleFold` orbits over every code point Go's tables know (docs/internal/rust-port.md).
+fn fold(character: char) -> char {
+    // The dotless i is the one character whose uppercase (I) belongs to another orbit: Unicode
+    // folds it only under the Turkic rules, which neither Go nor monmux applies.
+    if character == '\u{0131}' {
+        return character;
+    }
+    let upper = single(character.to_uppercase()).unwrap_or(character);
+    single(upper.to_lowercase()).unwrap_or(upper)
+}
+
+/// The one character of a case mapping; `None` when it maps to several.
+fn single(mut mapped: impl Iterator<Item = char>) -> Option<char> {
+    let first = mapped.next()?;
+    mapped.next().is_none().then_some(first)
 }
 
 /// Every input any entry records, once each and in listing order. The CLI completes against it;

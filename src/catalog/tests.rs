@@ -572,6 +572,57 @@ fn find_accepts_both_separators_in_any_case() {
     }
 }
 
+/// Case is ignored the way Go's `strings.EqualFold` ignores it, simple Unicode case folding rather
+/// than lowercasing: the long s (U+017F) is an s, which lowercasing leaves alone.
+#[test]
+fn find_folds_case_as_go_does() {
+    for (text, want) in [
+        ("\u{17F}amsung/G95NC", "Samsung G95NC"),
+        ("SAMSUNG/g95nc", "Samsung G95NC"),
+        ("\u{17F}AM\u{17F}UNG G95NC", "Samsung G95NC"),
+    ] {
+        assert_eq!(found(text).full_name(), want, "{text}");
+    }
+}
+
+/// The character pairs the fold must and must not equate, the cases where it differs from
+/// lowercasing both sides: the long s and the Kelvin sign are in an orbit with s and k, the
+/// sharp s with its capital, the final sigma with sigma; the dotted capital I and the dotless i
+/// fold only under Turkic rules, so neither is an i, and a two-character case mapping (ß, SS)
+/// is not an equality.
+#[test]
+fn equal_fold_is_go_s_simple_folding() {
+    for (first, second) in [
+        ("\u{17F}", "s"),
+        ("\u{17F}", "S"),
+        ("\u{212A}", "k"),
+        ("\u{212A}", "K"),
+        ("\u{1E9E}", "\u{DF}"),
+        ("\u{3C2}", "\u{3A3}"),
+        ("\u{3C2}", "\u{3C3}"),
+        ("\u{1C5}", "\u{1C4}"),
+        ("\u{1C5}", "\u{1C6}"),
+        ("\u{3D1}", "\u{398}"),
+        ("Hello", "hELLO"),
+    ] {
+        assert!(equal_fold(first, second), "{first:?} {second:?}");
+        assert!(equal_fold(second, first), "{second:?} {first:?}");
+    }
+    for (first, second) in [
+        ("\u{131}", "i"),
+        ("\u{131}", "I"),
+        ("\u{130}", "i"),
+        ("\u{130}", "I"),
+        ("\u{DF}", "SS"),
+        ("\u{DF}", "ss"),
+        ("s", "ss"),
+        ("a", "b"),
+    ] {
+        assert!(!equal_fold(first, second), "{first:?} {second:?}");
+        assert!(!equal_fold(second, first), "{second:?} {first:?}");
+    }
+}
+
 /// Go: `TestFindRefusesWhatIsNotAModelName`
 #[test]
 fn find_refuses_what_is_not_a_model_name() {

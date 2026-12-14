@@ -28,7 +28,9 @@ use monmux::backend::{ExecuteError, Status};
 use monmux::cli::Exit;
 use monmux::refusal::{Reason, Refusal};
 
-use crate::world::{World, g95nc, hidden, strange, supported, tool_failure, unknown};
+use crate::world::{
+    World, g95nc, hidden, planned_g95nc_hdmi2, strange, supported, tool_failure, unknown,
+};
 
 /// The variable that makes the tests write the goldens instead of comparing against them.
 const UPDATE: &str = "MONMUX_UPDATE_GOLDENS";
@@ -94,7 +96,11 @@ fn goldens() -> Vec<Golden> {
         },
         Golden {
             name: "switch-sent-assumed-caveat",
-            world: || World::new(vec![strange()]),
+            world: || {
+                let mut world = World::new(vec![strange()]);
+                world.fake.planned = Some(planned_g95nc_hdmi2());
+                world
+            },
             args: &[
                 "switch",
                 "hdmi2",

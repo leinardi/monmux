@@ -114,7 +114,7 @@ fn did_you_mean(name: &str) -> Option<String> {
             .map(|model| format!("{:?}", format!("{}/{}", model.vendor(), model.name())))
             .collect()
     };
-    let mut found = names(&|model| model.name().to_lowercase() == wanted);
+    let mut found = names(&|model| catalog::equal_fold(model.name(), name.trim()));
     if found.is_empty() {
         found = names(&|model| {
             format!("{}/{}", model.vendor(), model.name())

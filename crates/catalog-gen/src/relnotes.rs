@@ -339,14 +339,14 @@ pub fn compare(previous: &Document, current: &Document) -> Notes {
     let mut found = Changes::default();
     let before = index(previous);
     for model in &current.models {
-        match before.get(&entry_name(model)) {
+        match before.get(&key(model)) {
             None => found.new_model(model),
             Some(earlier) => found.changed_model(earlier, model),
         }
     }
     let after = index(current);
     for model in &previous.models {
-        if !after.contains_key(&entry_name(model)) {
+        if !after.contains_key(&key(model)) {
             let detail = if model.write_enabled {
                 "removed from the catalog; it was write-enabled"
             } else {
@@ -362,13 +362,20 @@ pub fn compare(previous: &Document, current: &Document) -> Notes {
     }
 }
 
-/// Every entry of a catalog by the name the command line uses for it; a later duplicate wins.
-fn index(document: &Document) -> HashMap<String, &Model> {
+/// Every entry of a catalog by its vendor and name; a later duplicate wins.
+fn index(document: &Document) -> HashMap<(&str, &str), &Model> {
     document
         .models
         .iter()
-        .map(|model| (entry_name(model), model))
+        .map(|model| (key(model), model))
         .collect()
+}
+
+/// What tells two entries apart: the vendor and the name as two fields, not the joined
+/// [`entry_name`], which a slash in either field makes ambiguous (`A` + `B/C` and `A/B` + `C`
+/// are both `A/B/C`).
+fn key(model: &Model) -> (&str, &str) {
+    (model.vendor.as_str(), model.name.as_str())
 }
 
 /// How `monmux catalog show` names an entry: `VENDOR/MODEL`.

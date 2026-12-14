@@ -163,7 +163,7 @@ repos:
       # every pull request.
       - id: cargo-deny
         name: cargo deny
-        entry: cargo deny --workspace check
+        entry: cargo deny --workspace --locked check
         language: system
         pass_filenames: false
         require_serial: true

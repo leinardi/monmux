@@ -147,9 +147,11 @@ layers, built in phase 2 before any backend:
    and when `MONMUX_NO_EXEC` is set. `make verify`, the cargo-test hook and the Rust CI jobs set it
    already, from phase 1. A unit test proves the refusal with `MONMUX_NO_EXEC` unset.
 4. **No test launches the binary.** `meta/tests/no_exec.rs`, a pure file scan, fails if any file
-   under `tests/`, `meta/`, `crates/` or a `#[cfg(test)]` module names `std::process`,
-   `Command::new`, `CARGO_BIN_EXE_`, `assert_cmd`, `escargot`, `trycmd`, `snapbox::cmd` or
-   `bin_support`.
+   under `tests/`, `meta/`, `crates/` or a `#[cfg(test)]` module, or a doctest (fenced or
+   indented) anywhere, names `std::process`, `Command::new`, `CARGO_BIN_EXE_`, `assert_cmd`,
+   `escargot`, `trycmd`, `snapbox::cmd` or `bin_support`, or a meta-test names repo-meta's
+   git helpers (`Repo::tracked`, in either call form, `tracked_or_new`, `git_command`), which
+   `clippy.toml` also bans by path.
 
 ## Process-start state
 
@@ -326,6 +328,13 @@ Deliberate differences from the goreleaser release:
 Not yet done: the macOS binary's reproducibility is shown only by the rehearsal (a rebuild that
 differs is refused, never published), and a darwin option for make-common's `rust-release.mk` is to
 be proposed upstream after the rehearsals.
+
+Instead of fork rehearsals, `rust` is merged into `main` before the cutover so the release can be
+dry-run there. Until the cutover, the guard job's "Refuse a real release until the cutover" step
+fails every run that is not a dry run while `go.mod` exists, so neither a dispatch nor a Dependabot
+push can ship the Rust binary as a 0.x patch. The cutover deletes `go.mod`, which lifts it; remove
+the step in the same commit. The interrupted-publish recovery paths are therefore first exercised,
+if ever, by the real v1.0.0 release.
 
 ## Test mapping
 
@@ -661,6 +670,22 @@ gets a row here. Phase 1 ports no Go test: the meta-tests it adds are new.
 | `main.TestTheUnsafeBannerDoesNotCallAVerifiedValueUnverified` | `tests/cli/unsafe_model.rs`: `the_banner_does_not_call_a_verified_value_unverified` | 7 |
 | `main.TestTheUnsafeBannerSaysWhatTheDisplayIs` | `tests/cli/unsafe_model.rs`: `the_banner_says_what_the_display_is` | 7 |
 
+Tests with no Go counterpart, added where the Rust port closes a gap Go leaves open (each
+deliberate difference below) or holds a guard to a case Go never tested:
+
+| Rust test | What it holds |
+| --- | --- |
+| `catalog_gen::tests::relnotes::entries_whose_joined_names_collide_are_kept_apart` | `relnotes` keys an entry by vendor and name, not the joined `VENDOR/MODEL` |
+| `catalog_gen::tests::generate::invalid_catalogs_are_rejected` (two rows) | A duplicate input name, plain or behind a YAML tag (`!foo dp`), is a malformed file |
+| `catalog_gen::tests::cli::the_write_goes_through_a_temporary_file_of_its_own`, `a_failed_write_removes_its_temporary_file` | `catalog-gen` writes through a temporary file no other run shares, removed on failure |
+| `catalog::tests::find_folds_case_as_go_does`, `equal_fold_is_go_s_simple_folding` | The name lookup folds case as Go's `strings.EqualFold` does |
+| `catalog::tests::compatibility::only_an_autolink_with_an_address_is_unwrapped` | The document readback keeps a literal `<https://>`, as Go's pattern does |
+| `backend::ddcutil::tests::plan::a_display_from_an_earlier_enumeration_is_refused_after_the_monitor_changed` | A `Display` from an earlier enumeration is refused with identity-changed |
+| `backend::ddcutil::tests::unlinked::doctor_without_preflight_looks_the_bus_up_with_its_own_checked_path` | Doctor's bus lookup does not depend on preflight having run |
+| `backend::tests::fixtures::the_scan_decodes_the_edids_of_a_text_capture` | The fixture allowlist decodes the EDIDs of a text capture |
+| `tests/cli/usage.rs`: `help_that_cannot_be_written_is_a_failure` | Help that cannot be written exits 1, on either stream |
+| `meta/tests/no_exec.rs`: the indented-doctest and `Repo::tracked` cases of `each_way_to_a_process_is_caught` | An indented doctest and repo-meta's git listing called as an associated function are caught |
+
 ## Deliberate differences
 
 The runner (phase 2):
@@ -719,6 +744,16 @@ The catalog (phase 4):
   `-status`; the release workflow moves to the Rust binary in phase 8. Both binaries exit 1 with
   `Error: <message>` on stderr for any failure, a usage error included (Go's flag package exited 2
   for an unknown flag).
+- **`relnotes` tells entries apart by vendor and name.** Go's indexed both catalogs by the joined
+  `VENDOR/MODEL`, so `A` + `B/C` and `A/B` + `C` (both accepted) collided and the second
+  overwrote the first; Rust keys by the two fields and keeps the joined name for display only.
+- **`catalog-gen` writes through a temporary file of its own**, created exclusively beside the
+  output and removed on failure, so two runs never publish each other's half-written rendering.
+- **The name lookup folds case as Go does, by its own code.** `catalog::equal_fold` (used by
+  `find` and `catalog show`'s suggestion) folds each character to its uppercase form lowercased,
+  the dotless i excepted; compared against Go's `unicode.SimpleFold` orbits over every code point,
+  it equates exactly what `strings.EqualFold` does, except for the characters Unicode 16 and 17
+  added, which Go's tables do not know yet.
 - **`catalog-gen` has no `-doc` flag** until the cutover: the Go generator writes the region of
   docs/compatibility.md, and the Rust renderer of it is only compared, byte for byte, by the parity
   test.
@@ -761,6 +796,19 @@ Backends (phase 6):
   32 bits and could land on another model's product code.
 - **The fake backend records `FakeCall` values**, not strings, and scripts its failures as
   `Option<Refusal>` and `Option<ExecuteError>`.
+- **A `Display` from an earlier enumeration is checked against the record it finds.** The
+  ddcutil backend keeps what enumeration learned by connector name, as Go did, and every
+  enumeration replaces it; Go handed a stale `Display` the record of whatever monitor was on its
+  connector now, and re-verified against that record alone. Rust refuses with identity-changed
+  when the record's EDID does not parse to the identity the `Display` carries. The CLI enumerates
+  once per run, so only a direct backend caller could reach it.
+- **ddcutil's doctor looks a bus up with the path its own checks resolved.** Go's (and the
+  earlier Rust's) `ddcutil detect` lookup used the path preflight stored, so doctor on a backend
+  preflight never ran reported a connector that needs the lookup as no-ddc-channel. The path is
+  used for that read-only lookup only; a write still needs preflight.
+- **The fixture allowlist decodes the EDIDs of text captures**, a detect dump's rows and an
+  `--edid` argument's hex alike, and holds their serials to the synthetic values; one cut short is
+  refused. Go's checked only the labelled serial lines of a text capture.
 - **The fixture allowlist scans `tests/testdata/` only.** Go's scanned every `testdata` directory in
   the module; until the cutover the Go test keeps covering `internal/**/testdata`, of which
   `tests/testdata/` holds byte-for-byte copies.
@@ -837,7 +885,8 @@ The command line (phase 7):
   `--unsafe-model` and `catalog show` names are the compiled-in catalog's, offered as candidates by
   a value parser that accepts any text, so an unknown name is still monmux's argument error.
 - **`monmux` with no command prints the help on stderr and exits 64**; `--help` prints it on stdout
-  and exits 0. Cobra printed the help and exited 0 for both.
+  and exits 0. Cobra printed the help and exited 0 for both. Help that cannot be written, on either
+  stream, exits 1 as any output failure does.
 - **The help text is clap's layout** of the same sentences.
 
 Recorded as each phase lands; the one still planned is the YAML's new path.

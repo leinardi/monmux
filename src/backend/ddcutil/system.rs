@@ -29,6 +29,7 @@ use crate::backend::{
     Backend, Check, Command, Display, ExecuteError, Status, execution_outcome, validate_operation,
 };
 use crate::catalog::{Mechanism, Operation};
+use crate::edid;
 use crate::refusal::{Reason, Refusal};
 
 mod doctor;
@@ -147,10 +148,21 @@ impl<'runner> Ddcutil<'runner> {
         })
     }
 
-    /// What enumeration learned about a display.
+    /// What enumeration learned about a display. The record is kept by handle and replaced by
+    /// every enumeration, so a `Display` from an earlier listing can find a record of another
+    /// monitor on its connector: the record's EDID must parse to the identity the display carries,
+    /// or the display is not the one the record describes and is refused as identity-changed.
     fn connector_for(&self, display: &Display) -> Result<Connector, Refusal> {
         let state = self.state();
         if let Some(connector) = state.connectors.get(&display.handle) {
+            if edid::parse(&connector.edid).ok().as_ref() != Some(&display.identity) {
+                return Err(Refusal::new(Reason::IdentityChanged)
+                    .with_detail(format!(
+                        "Display {} is not the monitor the last enumeration found on it.",
+                        display.label
+                    ))
+                    .with_detected(vec![display.identity.clone()]));
+            }
             return Ok(connector.clone());
         }
         let detail = match state.statuses.get(&display.handle) {
