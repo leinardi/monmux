@@ -25,3 +25,6 @@
 //! that ships.
 
 pub mod backend;
+pub mod config;
+pub mod edid;
+pub mod refusal;

@@ -4,7 +4,7 @@ allow-unwrap-in-tests = true
 allow-expect-in-tests = true
 
 # Proper names the docs cite; ".." keeps clippy's default list.
-doc-valid-idents = ["macOS", "EDID", "ddcutil", "m1ddc", "GitHub", ".."]
+doc-valid-idents = ["macOS", "EDID", "ddcutil", "m1ddc", "GitHub", "DisplayPort", ".."]
 
 # allow-invalid: a path is banned before the crate that defines it becomes a dependency, so the ban
 # is already in place the moment it does.
