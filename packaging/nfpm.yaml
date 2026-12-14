@@ -1,0 +1,56 @@
+# The deb and rpm packages, built by .mk/release.mk's release-packages with the nfpm it pins. The
+# release runs nfpm inside a staging directory that holds the binary, LICENSE and README.md with
+# the commit's mtime and fixed modes, so every src below is a staged file; RELEASE_PACKAGE_VERSION
+# and RELEASE_PACKAGE_ARCH come from make. Nothing in it runs monmux or touches a monitor.
+#
+# Reproducible: the package mtime is SOURCE_DATE_EPOCH (nfpm's default, exported by release.mk),
+# every file keeps the staged commit mtime, and the rpm's build host is fixed below instead of the
+# runner's hostname. A recovery that rebuilds a release has to produce these same bytes.
+name: monmux
+arch: ${RELEASE_PACKAGE_ARCH}
+platform: linux
+version: ${RELEASE_PACKAGE_VERSION}
+section: utils
+priority: optional
+maintainer: Roberto Leinardi <leinardi@gmail.com>
+vendor: Roberto Leinardi
+homepage: https://github.com/leinardi/monmux
+license: Apache-2.0
+# Unversioned on purpose. monmux needs ddcutil 2.2, but Debian 12 and Ubuntu 24.04 ship 1.4, and a
+# versioned dependency would make the package refuse to install there - including for somebody
+# who built 2.2 into /usr/local, which dpkg cannot see. The floor is enforced where it can be
+# checked properly: preflight refuses with backend-not-ready and names the version it found, and
+# `monmux doctor` says what is needed. See docs/release.md.
+depends:
+  - ddcutil
+description: |-
+  Switch supported monitors between video inputs.
+  monmux is fail-closed: it writes to a monitor only when that monitor is positively
+  identified from its EDID as a model in its built-in catalog, and the requested input
+  is enabled for that model with evidence from real hardware.
+  It drives ddcutil, which must be version 2.2 or newer; `monmux doctor` reports
+  whether the one installed is usable.
+rpm:
+  # Not os.Hostname(): a runner's random name would make every rebuild differ.
+  buildhost: monmux-release
+# Each document twice, once per packager, because `type: license` and `type: readme` are rpm
+# markers (%license, %doc) and nfpm drops an entry carrying one from the deb without saying so -
+# which is how the v0.5.0 deb shipped with nothing but /usr/bin/monmux, no copyright file, against
+# Debian policy. The rpm keeps its markers; the deb gets plain files.
+contents:
+  - src: ./monmux
+    dst: /usr/bin/monmux
+  - src: ./LICENSE
+    dst: /usr/share/doc/monmux/copyright
+    type: license
+    packager: rpm
+  - src: ./LICENSE
+    dst: /usr/share/doc/monmux/copyright
+    packager: deb
+  - src: ./README.md
+    dst: /usr/share/doc/monmux/README.md
+    type: readme
+    packager: rpm
+  - src: ./README.md
+    dst: /usr/share/doc/monmux/README.md
+    packager: deb
