@@ -1,8 +1,8 @@
 # Backends
 
-monmux does not speak DDC. It runs an external tool, one per operating system, chosen by
-`runtime.GOOS` with no override: `ddcutil` on Linux, `m1ddc` on macOS. Anywhere else, monmux refuses
-with `backend-unavailable` rather than pretending.
+monmux does not speak DDC. It runs an external tool, one per operating system, chosen at compile
+time by `cfg(target_os)` with no override: `ddcutil` on Linux, `m1ddc` on macOS. Anywhere else,
+monmux refuses with `backend-unavailable` rather than pretending.
 
 Both backends implement the same interface and share the same rules: the tool path is resolved once
 and executed directly, a command is built only by the backend's own planner, the display's identity
@@ -194,15 +194,30 @@ the switch is refused as `identity-changed`.
 - Both the no-display message and the field labels are pinned in constants and covered by fixtures,
   so an upstream change to either fails a test rather than silently changing behaviour.
 
+## How a run ends
+
+Both backends run their tool through a `Runner` and get an `Execution` back. A write whose tool
+never started — refused by the no-exec guard, or not startable by the operating system — is
+`backend-not-ready`, exit `2`: a program that never ran cannot have written. Anything that started
+and did not succeed is a failure with the write status unknown, exit `1`, whatever ended it: a
+non-zero exit (`ddcutil exited with status 3`), a signal (`was terminated by signal 9`), or output
+that could not be read. A read-only probe that fails is a refusal either way, since it writes
+nothing.
+
+The real runner is only ever handed an absolute path, the one preflight resolved and checked, and
+refuses a relative one rather than searching `PATH` itself.
+
 ## Adding a backend
 
-A third backend would implement `backend.Backend` in its own package under `internal/backend/`,
-build-tagged for its platform, and be constructed from `internal/backend/select`. The rules it
-inherits are not optional: it must reject any mechanism it does not implement, it must re-verify
-identity immediately before writing, its `Plan` must be the only place a command is built, and it
-must run its tool exactly once.
+A third backend would implement the `Backend` trait (`src/backend/mod.rs`) in its own module under
+`src/backend/`, with the code that needs its platform behind `#[cfg(target_os = ...)]`, and be
+constructed in `src/backend/select.rs`. The rules it inherits are not optional: it must reject any
+mechanism it does not implement (`validate_operation`), it must re-verify identity immediately
+before writing, its `plan` must be the only place a command is built, it must run its tool exactly
+once, and it must map `Execution` to `ExecuteError` as both backends do.
 
-Keep the parsing and the decisions in files with **no build tag**, as the macOS backend does.
+Keep the parsing and the decisions in modules that are **not** behind `cfg(target_os)`, as both
+backends do.
 Parsing another program's output is where a backend is most likely to be quietly wrong, and it is
 the part that has nothing to do with the operating system — so it should be unit-tested everywhere,
 including on a machine that cannot run the tool at all.
