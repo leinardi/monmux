@@ -28,5 +28,6 @@ pub mod catalog;
 pub mod cli;
 pub mod config;
 pub mod edid;
+mod lexical;
 pub mod policy;
 pub mod refusal;

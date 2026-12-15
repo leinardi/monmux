@@ -26,19 +26,28 @@ to remember two. A relative `XDG_CONFIG_HOME` or `HOME` is ignored, as the XDG s
 monmux 0.x did not ignore one: it used a relative `XDG_CONFIG_HOME` (or, with that unset, a
 relative `HOME`) as given, from the directory monmux was started in. So that a serial pin written
 there is not silently dropped, a file left where 0.x would have read it is an error (exit 1) that
-names the variable. The fix is one of the two the message prints: set the variable to the absolute
-form of its relative value, resolved from the directory monmux runs in (`XDG_CONFIG_HOME=xdg` run
-from `/home/me` becomes `/home/me/xdg`), or move the file to the location 1.0 reads. Any other
-absolute path would make monmux read a different file and drop the pin just the same.
+names the variable. The fix is the one the message prints: set the variable to the absolute form of
+its relative value, resolved from the directory monmux runs in (`XDG_CONFIG_HOME=xdg` run from
+`/home/me` becomes `/home/me/xdg`), and leave the file where it is. Both 0.x and 1.0 then read it,
+so a launcher still starting 0.x with the relative value, or a rollback to 0.x, keeps the pin;
+moving the file would leave them reading nothing. Any other absolute path would make monmux read a
+different file and drop the pin just the same.
 
 The other direction is refused too. With a relative `XDG_CONFIG_HOME` and no file under it, 0.x
 read no configuration at all, where 1.0 falls back to `~/.config/monmux/config.yaml`. If that file
 exists, 0.x never applied it, and its `ddcutil_path` or `m1ddc_path` would choose which tool runs,
-so monmux stops with an error (exit 1) that names both paths. To adopt the file, set
-`XDG_CONFIG_HOME` to the absolute `~/.config` the message prints, or unset it; to keep reading no
-configuration, move the file away. With no file at either place, the relative value is simply
-ignored. A relative `HOME` has no such case: 0.x used it only with `XDG_CONFIG_HOME` unset, and
-then 1.0 has no absolute home at all and stops with "neither XDG_CONFIG_HOME nor HOME is set".
+so monmux stops with an error (exit 1) that names both paths. To keep reading no configuration, as
+0.x did, set `XDG_CONFIG_HOME` to the absolute form of its value the message prints; to adopt the
+file, set it to the absolute `~/.config` the message prints, or unset it. Moving the file away is
+not offered: 0.x started without the relative value reads it.
+
+With no file at either place, the relative value is ignored, but only an absolute home can replace
+it: with `HOME` absolute, 1.0 reads no configuration, as 0.x did. With `HOME` unset or relative as
+well, there is no configuration home at all, and every command that reads the configuration stops
+with the configuration error "cannot locate the configuration file: neither XDG_CONFIG_HOME nor
+HOME is set" (exit 1); set `XDG_CONFIG_HOME` or `HOME` to an absolute path. A relative `HOME` has
+no fallback case of its own: 0.x used it only with `XDG_CONFIG_HOME` unset, and then 1.0 has no
+absolute home and stops with that same error.
 
 Both locations are cleaned lexically, as 0.x cleaned them: `.` and repeated separators go, and
 `a/..` cancels out without looking at the filesystem, so `/home/me/link/../cfg` is
@@ -86,7 +95,9 @@ Find the value with `monmux info --show-serial`.
 ## `ddcutil_path` and `m1ddc_path`
 
 An absolute path to the backend's tool, for a system where it is not on `PATH` or where a specific
-build must be used. A relative path is refused with `backend-not-ready`.
+build must be used. A relative path is refused with `backend-not-ready`. The path is cleaned
+lexically before its symbolic links are followed, as 0.x did: `/opt/x/link/../bin/ddcutil` runs
+`/opt/x/bin/ddcutil`, whatever `link` points at.
 
 The same trust checks apply to a configured path as to one found on `PATH`: the resolved file, with
 symlinks followed, must be a regular file, and neither it nor its containing directory may be

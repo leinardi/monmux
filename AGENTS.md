@@ -231,6 +231,8 @@ The workspace is one package, `monmux` (a library and a binary), plus `crates/mo
 - `src/config.rs` — the three-key configuration file (`serial`, `ddcutil_path`, `m1ddc_path`),
   read through rust-common's `config-layer`. Unknown keys, duplicate keys and non-text values are
   errors.
+- `src/lexical.rs` — `clean`, Go's `filepath.Clean` on Unix: the configuration path and a tool
+  path are cleaned lexically, before any symlink is followed, as 0.x cleaned them.
 - `crates/monmux-input/` — the grammar of an input name: the closed list of connector kinds, the
   parser, the labels and the ordering. Shared by the catalog and the generator, so the two agree on
   what a name is.

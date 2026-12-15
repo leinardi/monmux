@@ -19,7 +19,7 @@ use std::path::{Path, PathBuf};
 
 use config_layer::yaml::{self, Booleans};
 
-use super::{Config, ConfigError, FILE_NAME, clean, from_map, load, load_from, path};
+use super::{Config, ConfigError, FILE_NAME, from_map, load, load_from, path};
 
 fn parse(text: &str) -> Result<Config, Vec<String>> {
     from_map(&yaml::parse(text, Booleans::AnyCase).unwrap_or_else(|error| panic!("{error}")))
@@ -232,13 +232,12 @@ fn a_file_left_under_a_relative_xdg_config_home_is_refused() {
             "Set XDG_CONFIG_HOME to {}, the absolute form of its value",
             working.path().join("xdg").display()
         ),
-        &format!(
-            "or move the file to {}",
-            home.path().join(".config/monmux/config.yaml").display()
-        ),
+        "leave the file where it is",
     ] {
         assert!(message.contains(part), "{part:?} not in {message}");
     }
+    // Moving the file would leave 0.x, started with the variable unchanged, reading nothing.
+    assert!(!message.contains("move"), "{message}");
 }
 
 /// The advice works: the variable set to the absolute form the message prints reads the very file
@@ -312,6 +311,7 @@ fn a_home_fallback_0x_never_read_is_refused() {
         file,
         fallback: found,
         fallback_home,
+        absolute,
         ..
     } = &error
     else {
@@ -320,6 +320,7 @@ fn a_home_fallback_0x_never_read_is_refused() {
     assert_eq!(file, &working.path().join("xdg/monmux/config.yaml"));
     assert_eq!(found, &fallback);
     assert_eq!(fallback_home, &home.path().join(".config"));
+    assert_eq!(absolute, &working.path().join("xdg"));
     let message = error.to_string();
     for part in [
         "XDG_CONFIG_HOME is the relative path ./xdg/, which monmux 1.0 ignores".to_owned(),
@@ -329,9 +330,26 @@ fn a_home_fallback_0x_never_read_is_refused() {
             "set XDG_CONFIG_HOME to {} or unset it",
             home.path().join(".config").display()
         ),
+        format!(
+            "To keep reading no configuration, as 0.x did, set XDG_CONFIG_HOME to {}, the \
+             absolute form of its value",
+            working.path().join("xdg").display()
+        ),
     ] {
         assert!(message.contains(&part), "{part:?} not in {message}");
     }
+    // Moving the fallback away would take it from 0.x started without the relative value.
+    assert!(!message.contains("move"), "{message}");
+    // The advice keeps 0.x's behaviour: the absolute form reads no configuration, as 0.x did.
+    let absolute_text = absolute.to_string_lossy().into_owned();
+    assert_eq!(
+        load(
+            env(&[("XDG_CONFIG_HOME", &absolute_text), ("HOME", &home_text)]),
+            working.path()
+        )
+        .ok(),
+        Some(Config::default())
+    );
     let home_config = fallback_home.to_string_lossy().into_owned();
     for pairs in [
         vec![
@@ -373,10 +391,11 @@ fn a_file_left_under_a_relative_home_is_refused() {
             "Set HOME to {}, the absolute form",
             working.path().join("home").display()
         ),
-        "with an absolute XDG_CONFIG_HOME",
+        "leave the file where it is",
     ] {
         assert!(message.contains(part), "{part:?} not in {message}");
     }
+    assert!(!message.contains("move"), "{message}");
 }
 
 /// With nothing at the 0.x location, a relative `HOME` is ignored: no configuration home at all,
@@ -413,31 +432,6 @@ fn a_relative_xdg_config_home_naming_the_same_file_is_read() {
         home.path(),
     );
     assert_eq!(loaded.unwrap().serial.as_deref(), Some("TESTSERIAL01"));
-}
-
-/// Go's `filepath.Clean` cases, as its documentation lists them, on Unix paths.
-#[test]
-fn clean_is_go_filepath_clean() {
-    for (raw, want) in [
-        ("", "."),
-        (".", "."),
-        ("a/../b", "b"),
-        ("a/./b", "a/b"),
-        ("a//b", "a/b"),
-        ("a/b/", "a/b"),
-        ("a/..", "."),
-        ("..", ".."),
-        ("../a", "../a"),
-        ("../../a/../b", "../../b"),
-        ("./../a", "../a"),
-        ("/../x", "/x"),
-        ("/..", "/"),
-        ("/", "/"),
-        ("//a//b/./c/..", "/a/b"),
-        ("/a/link/../x", "/a/x"),
-    ] {
-        assert_eq!(clean(Path::new(raw)), Path::new(want), "{raw:?}");
-    }
 }
 
 /// The 0.x path is cleaned before it is looked for, as Go's `filepath.Join` cleaned it: through

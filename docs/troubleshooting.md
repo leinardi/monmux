@@ -252,23 +252,26 @@ serial (line 2, column 9): a number, not text; quote it, as in serial: "…"
 A configuration monmux 0.x read through a relative `XDG_CONFIG_HOME` or `HOME` is refused too:
 
 ```text
-Error: XDG_CONFIG_HOME is the relative path xdg, which monmux 1.0 ignores, but monmux 0.x read the configuration file /home/me/xdg/monmux/config.yaml through it; a serial pin in that file would no longer be applied. Set XDG_CONFIG_HOME to /home/me/xdg, the absolute form of its value from the directory monmux runs in, or move the file to /home/me/.config/monmux/config.yaml
+Error: XDG_CONFIG_HOME is the relative path xdg, which monmux 1.0 ignores, but monmux 0.x read the configuration file /home/me/xdg/monmux/config.yaml through it; a serial pin in that file would no longer be applied. Set XDG_CONFIG_HOME to /home/me/xdg, the absolute form of its value from the directory monmux runs in, and leave the file where it is, so that 0.x, started either way, reads it too
 ```
 
 1.0 ignores a relative value, as the XDG specification says, so the file would be skipped and its
-pin dropped without a word. Use one of the two paths the message prints: setting the variable to
-any other absolute path reads a different file and drops the pin all the same. See
+pin dropped without a word. Set the variable to the path the message prints and leave the file
+where it is: moving it would leave 0.x, started with the variable unchanged, reading nothing, and
+setting the variable to any other absolute path reads a different file and drops the pin all the
+same. See
 [configuration.md](configuration.md).
 
 With nothing under the relative value, the file 1.0 would fall back to is refused instead, because
 0.x never read it:
 
 ```text
-Error: XDG_CONFIG_HOME is the relative path xdg, which monmux 1.0 ignores; monmux 0.x read no configuration through it, because /home/me/xdg/monmux/config.yaml does not exist, but 1.0 would read /home/me/.config/monmux/config.yaml instead, a file 0.x never applied. To use that file, set XDG_CONFIG_HOME to /home/me/.config or unset it; to keep reading no configuration, as 0.x did, move that file away
+Error: XDG_CONFIG_HOME is the relative path xdg, which monmux 1.0 ignores; monmux 0.x read no configuration through it, because /home/me/xdg/monmux/config.yaml does not exist, but 1.0 would read /home/me/.config/monmux/config.yaml instead, a file 0.x never applied. To keep reading no configuration, as 0.x did, set XDG_CONFIG_HOME to /home/me/xdg, the absolute form of its value from the directory monmux runs in; to use that file, set XDG_CONFIG_HOME to /home/me/.config or unset it
 ```
 
 Its `ddcutil_path` or `m1ddc_path` would choose which tool monmux runs, so adopting it is your
-call: set or unset `XDG_CONFIG_HOME` as the message says, or move the file away.
+call: set or unset `XDG_CONFIG_HOME` as the message says. Leave the file where it is: 0.x started
+without the relative value reads it.
 
 ## Exit code 64
 
