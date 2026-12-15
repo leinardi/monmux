@@ -223,7 +223,9 @@ Run this later, from the machine on the other input.
 3. Capture `m1ddc display list detailed`, sanitize it as above, and commit it as a fixture if it
    differs from the ones in `tests/testdata/m1ddc/`.
 4. `monmux switch dp --dry-run` — nothing is sent, and the `Command:` line reads
-   `/opt/homebrew/bin/m1ddc display <redacted; --show-serial to print> set input-alt 208`.
+   `<m1ddc> display <redacted; --show-serial to print> set input-alt 208`, where `<m1ddc>` is the
+   resolved path `doctor` prints (with Homebrew, the Cellar path, such as
+   `/opt/homebrew/Cellar/m1ddc/1.3.4/bin/m1ddc`).
 5. `monmux switch dp` — the monitor switches back to DisplayPort.
 
 ### Negative cases, on either platform
