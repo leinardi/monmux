@@ -41,13 +41,14 @@ so monmux stops with an error (exit 1) that names both paths. To keep reading no
 file, set it to the absolute `~/.config` the message prints, or unset it. Moving the file away is
 not offered: 0.x started without the relative value reads it.
 
-With no file at either place, the relative value is ignored, but only an absolute home can replace
-it: with `HOME` absolute, 1.0 reads no configuration, as 0.x did. With `HOME` unset or relative as
-well, there is no configuration home at all, and every command that reads the configuration stops
-with the configuration error "cannot locate the configuration file: neither XDG_CONFIG_HOME nor
-HOME is set" (exit 1); set `XDG_CONFIG_HOME` or `HOME` to an absolute path. A relative `HOME` has
-no fallback case of its own: 0.x used it only with `XDG_CONFIG_HOME` unset, and then 1.0 has no
-absolute home and stops with that same error.
+With no file at either place, the relative value is ignored and 1.0 reads no configuration, as 0.x
+did. The same holds with `HOME` unset or relative as well, and for a relative `HOME` with
+`XDG_CONFIG_HOME` unset and nothing under it: 0.x read no configuration there, so 1.0 reads none
+either rather than stopping, with nothing to lose and nothing to adopt. Only when neither variable
+is set at all does monmux stop, with the configuration error "cannot locate the configuration file:
+neither XDG_CONFIG_HOME nor HOME is set to an absolute path" (exit 1); set one to an absolute path.
+A relative `HOME` has no fallback case of its own: 0.x used it only with `XDG_CONFIG_HOME` unset,
+and then 1.0 has no absolute home to fall back to.
 
 Both locations are cleaned lexically, as 0.x cleaned them: `.` and repeated separators go, and
 `a/..` cancels out without looking at the filesystem, so `/home/me/link/../cfg` is

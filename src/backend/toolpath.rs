@@ -90,11 +90,14 @@ fn look_up(binary: &str, search_path: Option<&OsStr>) -> Result<PathBuf, Refusal
     let found = search_path
         .into_iter()
         .flat_map(std::env::split_paths)
+        // Cleaned before it is tested, as exec.LookPath's filepath.Join cleaned it: the path that
+        // passes the test is the path that wins, and an entry whose cleaned path holds no program
+        // is passed over for a later one, as 0.x did.
         .map(|directory| {
             if directory.as_os_str().is_empty() {
-                PathBuf::from(".").join(binary)
+                clean(&PathBuf::from(".").join(binary))
             } else {
-                directory.join(binary)
+                clean(&directory.join(binary))
             }
         })
         .find(|path| executable(path));

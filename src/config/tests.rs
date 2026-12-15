@@ -270,7 +270,9 @@ fn the_absolute_form_the_message_prints_reads_the_pin() {
 
 /// With nothing at the 0.x location and nothing at the `HOME` fallback, a relative
 /// `XDG_CONFIG_HOME` is ignored as the XDG specification says: 1.0, like 0.x, reads no
-/// configuration. With `HOME` relative too, 1.0 has no home at all and adopts nothing.
+/// configuration. With `HOME` unset or relative, 1.0 has no absolute home: it reads no
+/// configuration either, as 0.x did, rather than stopping, and adopts nothing, not even a file under
+/// the relative `HOME`, which 0.x never read.
 #[test]
 fn a_relative_xdg_config_home_with_no_file_anywhere_is_ignored() {
     let working = tempfile::tempdir().unwrap();
@@ -281,14 +283,38 @@ fn a_relative_xdg_config_home_with_no_file_anywhere_is_ignored() {
         working.path(),
     );
     assert_eq!(loaded.ok(), Some(Config::default()));
+    assert_eq!(
+        load(env(&[("XDG_CONFIG_HOME", "xdg")]), working.path()).ok(),
+        Some(Config::default())
+    );
     pinned(&working.path().join("home/.config/monmux/config.yaml"));
-    assert!(matches!(
+    assert_eq!(
         load(
             env(&[("XDG_CONFIG_HOME", "xdg"), ("HOME", "home")]),
             working.path()
-        ),
-        Err(ConfigError::NoHome)
-    ));
+        )
+        .ok(),
+        Some(Config::default())
+    );
+}
+
+/// With neither variable set at all, there is no configuration home, and the message says what
+/// would fix it: an absolute value, not merely a set one.
+#[test]
+fn no_home_asks_for_an_absolute_path() {
+    let working = tempfile::tempdir().unwrap();
+    let error = load(
+        env(&[("XDG_CONFIG_HOME", ""), ("HOME", "")]),
+        working.path(),
+    )
+    .unwrap_err();
+    assert!(matches!(error, ConfigError::NoHome), "{error}");
+    assert!(
+        error
+            .to_string()
+            .ends_with("neither XDG_CONFIG_HOME nor HOME is set to an absolute path"),
+        "{error}"
+    );
 }
 
 /// 0.x read no configuration through a relative `XDG_CONFIG_HOME` with nothing under it; 1.0
@@ -398,16 +424,16 @@ fn a_file_left_under_a_relative_home_is_refused() {
     assert!(!message.contains("move"), "{message}");
 }
 
-/// With nothing at the 0.x location, a relative `HOME` is ignored: no configuration home at all,
-/// as before. An absolute `XDG_CONFIG_HOME` wins over a relative `HOME` in 0.x as in 1.0, so a
+/// With nothing at the 0.x location, a relative `HOME` is ignored: no configuration, as 0.x read
+/// none there, rather than a missing home. An absolute `XDG_CONFIG_HOME` wins over a relative `HOME` in 0.x as in 1.0, so a
 /// file under the relative `HOME` was never read and is not looked at.
 #[test]
 fn a_relative_home_with_no_file_there_is_ignored() {
     let working = tempfile::tempdir().unwrap();
-    assert!(matches!(
-        load(env(&[("HOME", "home")]), working.path()),
-        Err(ConfigError::NoHome)
-    ));
+    assert_eq!(
+        load(env(&[("HOME", "home")]), working.path()).ok(),
+        Some(Config::default())
+    );
     let xdg = tempfile::tempdir().unwrap();
     let xdg_text = xdg.path().to_string_lossy().into_owned();
     pinned(&working.path().join("home/.config/monmux/config.yaml"));
