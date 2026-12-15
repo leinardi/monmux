@@ -265,8 +265,10 @@ Run "monmux switch --help" for usage.
 
 An unknown flag, a missing or extra argument, a flag given twice (`--serial was given more than
 once`) or a flag without its value (`a value is required for --unsafe-model`). `monmux` with no
-command at all prints the help on stderr and exits `64` too. With `--json`, the same error is the
-`invalid-request` document of [json.md](json.md#errors), with `error.kind` `usage`.
+command at all prints the help on stderr and exits `64` too. With `--json`, the same error is a
+document ([json.md](json.md#errors)), with `error.kind` `usage`: for `switch`, the `invalid-request`
+document; for `info`, `catalog list`, `catalog show` and `version`, the bare
+`{schemaVersion, error}` document. `doctor` has no `--json`, so its error is always prose.
 
 ### An unknown input
 
