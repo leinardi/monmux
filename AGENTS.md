@@ -44,9 +44,7 @@ integration tests use only the recording fake runner (`RecordingRunner`) and the
    `bin_support`.
 
 A change that weakens any layer — a second spawn site, a test that names the binary, a `Deps`
-default, a guard that reads only `MONMUX_NO_EXEC=1` — is a change to this rule. Until the cutover
-the Go runner keeps its own guard (`testing.Testing()`, `MONMUX_NO_EXEC=1`, and a repo test that
-fails if any `_test.go` imports `os/exec`).
+default, a guard that reads only `MONMUX_NO_EXEC=1` — is a change to this rule.
 
 Hardware validation is a checklist the human runs; agents prepare the commands and wait.
 
@@ -54,13 +52,13 @@ CI runs no monmux command at all; a workflow that did would be a monitor write b
 
 The release re-runs nothing CI proved: it requires `ci.yaml`'s `ci-result` to have passed on the
 push of the exact commit it releases (gh-composite-actions' `require-ci-green`), runs
-`make audit-deps` again beside the build (cargo-deny's advisories check, and govulncheck while Go
-remains), and builds the artifacts itself, without goreleaser: make-common's `rust-release.mk` for
+`make audit-deps` again beside the build (cargo-deny's advisories check), and builds the artifacts
+itself: make-common's `rust-release.mk` for
 the static Linux binaries, `.mk/release.mk` for the native macOS binary, the archives, the deb and
 rpm, `checksums.txt` and the cask. Provenance and a signed `release-manifest.json` exist before the
 tag is pushed, and a recovery publishes only bytes that manifest records. A check the release relies
-on must therefore be a job in `ci-result`'s `needs`. Only `main` writes caches
-(`go-cache-warmup.yaml`, `pre-commit-warmup.yaml`); every other run restores them —
+on must therefore be a job in `ci-result`'s `needs`. Only `main` writes caches (the Rust jobs'
+`rust-cache`, `pre-commit-warmup.yaml`); every other run restores them —
 [`docs/release.md`](docs/release.md#what-ci-proves-for-a-release).
 
 ## What this is
@@ -99,51 +97,35 @@ Documentation, and what each page is for:
 | [`docs/troubleshooting.md`](docs/troubleshooting.md) | Every refusal reason and its fix, and exit codes 1 and 64. |
 | [`docs/release.md`](docs/release.md) | What a release produces, how one runs, and how to recover a failed one. |
 | [`docs/migration.md`](docs/migration.md) | What changed from 0.x to 1.0: commands, flags, exit codes, JSON, version, packages. |
-| [`docs/internal/rust-port.md`](docs/internal/rust-port.md) | The port's decisions, deliberate differences, test mapping and cutover checklist. |
+| [`docs/internal/rust-port.md`](docs/internal/rust-port.md) | The port's record: decisions, deliberate differences, test mapping and the completed cutover. |
 | [`CONTRIBUTING.md`](CONTRIBUTING.md) | Prerequisites, workflow, and the catalog evidence rule. |
 
-A change to the catalog is a change to `catalog/models.yaml` followed by `make catalog-generate`,
+A change to the catalog is a change to [`catalog/models.yaml`](catalog/models.yaml) followed by
+`make catalog-generate`,
 which re-renders both `src/catalog/models_gen.rs` and the marked region of
 [`docs/compatibility.md`](docs/compatibility.md) — the table and the per-model notes. Commit all
 three. Three tests fail the build if they disagree: two in `crates/catalog-gen/tests/drift.rs`
 compare each rendered file against a fresh rendering of the YAML, and
 `catalog::tests::compatibility` reads the document back and compares it against the compiled
-catalog. Do not hand-edit inside the markers. (Until the cutover, see below.)
+catalog. Do not hand-edit inside the markers.
 
 Each recorded, not write-enabled model also has an open `Help verify: <Vendor> <Model>` GitHub issue
 whose body copies its values, and nothing checks that copy. A catalog change that enables a model
 closes its issue; one that records a model or changes a recorded value says so in the PR summary, so
 the human can update the issue. Agents do not open or edit those issues unprompted.
 
-## Until the cutover
-
-This branch carries the Rust implementation beside the Go one, until phase 11 of the port deletes
-the Go code in one breaking commit ([`docs/internal/rust-port.md`](docs/internal/rust-port.md)).
-Until then:
-
-- The catalog YAML is still `internal/catalog/models.yaml`. The Go generator, `make go-generate`,
-  still owns `internal/catalog/models_gen.go` and the generated region of `docs/compatibility.md`
-  (its marker still names it). `make catalog-generate` reads the same YAML and writes only
-  `src/catalog/models_gen.rs`; a Rust parity test compares its rendering of the document with the
-  committed region. A catalog change runs both generators and commits all four files.
-- `cmd/`, `internal/`, `test/`, `go.mod`, `.golangci.yaml` and `.goreleaser.yaml` stay, and
-  `make verify` still runs `verify-go`. A Go edit follows the `go-style-guide` skill and the Go rows
-  of the validation matrix below.
-- Docs describe what 1.0 does. A path that exists only after the cutover is written as a code span,
-  not a link; the cutover checklist in `docs/internal/rust-port.md` lists every such spot.
-
 ## Common commands
 
 ```bash
-make verify            # everything below, with MONMUX_NO_EXEC=1: verify-rust, verify-scripts, and verify-go until the cutover
+make verify            # everything below, with MONMUX_NO_EXEC=1: verify-rust and verify-scripts
 make verify-rust       # rust-build, rust-fmt-check, rust-clippy (-D warnings), rust-test, rust-doc
 make verify-scripts    # the shell tests of the hook and release scripts (scratch git repositories)
 make rust-dist         # build ./dist/monmux for the host, with the version stamps
 make rust-run ARGS="info"   # run it with the stamps; read-only commands only (HARD RULE)
-make catalog-generate  # re-render the catalog from the YAML
-make catalog-check     # fail if src/catalog/models_gen.rs is stale
+make catalog-generate  # re-render models_gen.rs and the docs/compatibility.md region from the YAML
+make catalog-check     # fail if either rendering is stale
 make rust-deny         # cargo-deny: advisories, licences, bans, sources (network)
-make audit-deps        # cargo deny check advisories, plus govulncheck until the cutover (network)
+make audit-deps        # cargo deny check advisories (network)
 make check             # pre-commit on all files
 make check-stage       # pre-commit on the staging area only
 ```
@@ -170,17 +152,17 @@ for a change: `rust-release-binaries` (static musl Linux binaries, pinned zig an
 
 The Makefile pulls shared snippets from `leinardi/make-common@v1` into `.mk/` on first run. To
 refresh: `make mk-common-update`. Repo-local make targets live in `.mk/verify.mk`, `.mk/catalog.mk`,
-`.mk/release.mk`, `.mk/audit-deps.mk` and, until the cutover, `.mk/cross.mk`, never as recipes in
-the Makefile. The rust-common pin moves with `make rust-pin-bump TAG=vX.Y.Z`.
+`.mk/release.mk` and `.mk/audit-deps.mk`, never as recipes in the Makefile. The rust-common pin
+moves with `make rust-pin-bump TAG=vX.Y.Z`.
 
 ### Generated or fetched: never hand-edit
 
 - `src/catalog/models_gen.rs` and the region of `docs/compatibility.md` between the
-  `BEGIN GENERATED` and `END GENERATED` markers: edit the catalog YAML, then regenerate (until the
-  cutover, both generators; see above).
+  `BEGIN GENERATED` and `END GENERATED` markers: edit `catalog/models.yaml`, then
+  `make catalog-generate`.
 - `tests/testdata/json/*.json`: rewritten by `MONMUX_UPDATE_GOLDENS=1`, reviewed as a contract
   change ([`tests/testdata/json/README.md`](tests/testdata/json/README.md)).
-- `.mk/help.mk`, `.mk/go.mk`, `.mk/pre-commit.mk`, `.mk/rust.mk`, `.mk/rust-release.mk`,
+- `.mk/help.mk`, `.mk/pre-commit.mk`, `.mk/rust.mk`, `.mk/rust-release.mk`,
   `.mk/.mk-common-version` and `scripts/bootstrap-mk-common.sh`: fetched from make-common; refresh
   with `make mk-common-update`, and port a change upstream.
 
@@ -192,17 +174,16 @@ Run before considering an edit done. `make check` applies to every row.
 | --- | --- |
 | `**/*.rs`, `Cargo.toml`, `Cargo.lock`, `clippy.toml` | `make verify`, then `make check-stage` |
 | `src/backend/ddcutil`, `src/backend/m1ddc`, `src/backend/select.rs`, or anything they use | also the `aarch64-apple-darwin` clippy above: `make verify` on Linux lints only the Linux side |
-| `catalog/models.yaml` (until the cutover `internal/catalog/models.yaml`), `crates/catalog-gen`, `crates/monmux-input` | `make catalog-generate` (and `make go-generate` until the cutover), commit what they render, then `make verify` |
+| `catalog/models.yaml`, `crates/catalog-gen`, `crates/monmux-input` | `make catalog-generate`, commit what it renders, then `make verify` |
 | `src/cli/**` output, `tests/testdata/json/**` | `MONMUX_NO_EXEC=1 cargo test --test cli`; a golden that changed is a JSON contract change: `docs/json.md`, `docs/migration.md` |
 | `Cargo.toml` dependencies, `Cargo.lock`, `deny.toml` | `make rust-deny` (network), `cargo machete` (the `cargo-machete` hook) |
 | `meta/**` | `MONMUX_NO_EXEC=1 cargo test -p meta` |
 | `scripts/*.sh`, `scripts/lib/**`, their `*.test.sh` | `make verify-scripts`, and the script itself over the tree |
-| `.github/workflows/**` | `pre-commit run actionlint --all-files`, `MONMUX_NO_EXEC=1 cargo test -p meta` (gates, vacuous flags, release pins), `go test ./test/toolchain/` until the cutover |
+| `.github/workflows/**` | `pre-commit run actionlint --all-files`, `MONMUX_NO_EXEC=1 cargo test -p meta` (gates, vacuous flags, release pins) |
 | `.pre-commit-config.yaml`, `Makefile`, `.mk/**`, `rust-toolchain.toml` | `make check`, `MONMUX_NO_EXEC=1 cargo test -p meta`, `make help` |
 | `packaging/**`, `.mk/release.mk`, `scripts/release-*.sh`, `scripts/render-cask.sh` | `make verify-scripts`; the `release-dist` CI job builds the packaging path |
-| `**/*.md` | `go test -count=1 ./test/docs/` (relative links and anchors); prose wraps at 100 columns |
-| `scripts/hooks/*`, `.claude/settings.json` | shellcheck (in `make check`) |
-| Until the cutover: `**/*.go`, `go.mod`, `go.sum`, `test/**` | `make verify-go` (and `make go-tidy`, `make audit-deps-go` for `go.mod`/`go.sum`; `go test -count=1 ./test/...` for `test/**`) |
+| `**/*.md` | `MONMUX_NO_EXEC=1 cargo test -p meta --test doc_links` (relative links and anchors; the `docs-links` hook); prose wraps at 100 columns |
+| `.claude/settings.json` | `make check` (`check-json`) |
 
 ## Module map
 
@@ -253,13 +234,14 @@ The workspace is one package, `monmux` (a library and a binary), plus `crates/mo
 - `crates/monmux-input/` — the grammar of an input name: the closed list of connector kinds, the
   parser, the labels and the ordering. Shared by the catalog and the generator, so the two agree on
   what a name is.
-- `crates/catalog-gen/` — the bins `catalog-gen` (YAML to `models_gen.rs`) and `relnotes` (the
-  catalog section of the release notes and the `enabled=` line the release turns into the "a
-  catalog enabling is never a patch" rule — [`docs/release.md`](docs/release.md)). Never depends on
-  `monmux`, so a deleted or corrupt `models_gen.rs` can still be regenerated; `monmux`
-  dev-depends on it.
-- `meta/` — repository meta-tests, reading files only (rust-common's `repo-meta`): workspace
-  lints, toolchain, rust-common pins, CI gates, vacuous flags, release pins, `no_exec`.
+- `crates/catalog-gen/` — the bins `catalog-gen` (YAML to `models_gen.rs` and the generated region
+  of `docs/compatibility.md`) and `relnotes` (the catalog section of the release notes and the
+  `enabled=` line the release turns into the "a catalog enabling is never a patch" rule —
+  [`docs/release.md`](docs/release.md)). Never depends on `monmux`, so a deleted or corrupt
+  `models_gen.rs` can still be regenerated; `monmux` dev-depends on it.
+- `meta/` — repository meta-tests, reading files only (rust-common's `repo-meta`): workspace lints,
+  toolchain, rust-common pins, CI gates, vacuous flags, release pins, `no_exec`, and the Markdown
+  link check (`doc_links`).
 - `tests/cli/` — integration tests driving `monmux::cli::run` in-process through `World`
   (`world.rs`), with the JSON goldens in `goldens.rs`. `tests/testdata/` holds the EDID, the
   ddcutil and m1ddc captures, the argv goldens and the JSON goldens; synthetic serials only.
@@ -369,7 +351,6 @@ Skills live in `.agents/skills/` (symlinked as `.claude/skills`). Load them befo
 after review:
 
 - `rust-style-guide` — before any `.rs` edit.
-- `go-style-guide` — before any `.go` edit, until the cutover deletes the Go code.
 - `adversarial-review` — for any review request ("review my diff", "is this ready to merge").
 
 ## Commit messages
@@ -388,8 +369,8 @@ The cask commit the release workflow pushes to `leinardi/homebrew-tap` (`chore(c
 in `.github/workflows/release.yaml`) must stay conventional and scoped too: the tap's history is
 checked the same way.
 
-During the Rust port every commit on the port's branches uses a type that does not release
-(`build`, `test`, `ci`, `chore`, `docs`, `refactor`); the one releasing commit is the cutover,
+During the Rust port every commit on the port's branches used a type that does not release
+(`build`, `test`, `ci`, `chore`, `docs`, `refactor`); the one releasing commit was the cutover,
 `feat(cli)!: replace the Go implementation with Rust` with a `BREAKING CHANGE:` footer, which
 makes v1.0.0.
 

@@ -40,8 +40,9 @@ validation is a human checklist — [testing.md](testing.md).
   checks everything against ([Recovering a failed publish](#recovering-a-failed-publish)).
 - A [Homebrew **cask**](https://docs.brew.sh/Cask-Cookbook) in `leinardi/homebrew-tap`, depending on
   the `m1ddc` formula.
-- Release notes: a header generated from `internal/catalog/models.yaml` itself, which names every
-  catalog change the release makes, then the grouped changelog, then how to install and verify.
+- Release notes: a header generated from [`catalog/models.yaml`](../catalog/models.yaml) itself,
+  which names every catalog change the release makes, then the grouped changelog, then how to
+  install and verify.
 
 ### A cask, not a formula
 
@@ -58,10 +59,10 @@ cask therefore strips `com.apple.quarantine` in a declarative `postflight_steps`
 `must_succeed: false` because `xattr -d` exits 1 when the attribute is not there. What the strip
 bypasses, and how to install without it, is in [security.md](security.md#the-install-path).
 
-The cask is the one goreleaser used to push, with three deliberate differences: the header names
-the script that wrote it, `postflight_steps` sits after the `binary` stanza where `brew style`
-expects it (goreleaser could only put a custom block first), and `depends_on formula:` names
-`m1ddc` as a plain string. `scripts/render-cask.test.sh` holds the rendering to a reviewed copy in
+The cask is the one the 0.x releases pushed, with three deliberate differences: the header names the
+script that wrote it, `postflight_steps` sits after the `binary` stanza where `brew style` expects
+it (0.x's release tool could only put a custom block first), and `depends_on formula:` names `m1ddc`
+as a plain string. `scripts/render-cask.test.sh` holds the rendering to a reviewed copy in
 `scripts/testdata/render-cask/monmux.rb`.
 
 ### The package dependency is unversioned
@@ -136,8 +137,8 @@ gh-reusable-workflows' `dependabot-release` with `ecosystems: cargo`, which chec
 alone that every unreleased commit is Dependabot's own (committed by GitHub) or the merge of its
 pull request, that the change only moves action pins and the versions of those ecosystems' files,
 and that CI passed on the push. Then the release runs as a dispatch would, with that patch as an
-explicit version. Anything else is a green no-op with a notice: a `chore(deps)` merge (actions,
-pre-commit, and the Go modules, which no longer ship) ships nothing, and a human commit waiting to
+explicit version. Anything else is a green no-op with a notice: a `chore(deps)` merge (actions and
+pre-commit) ships nothing, and a human commit waiting to
 be released leaves the release to a dispatch.
 
 A push that merges a Dependabot pull request takes the same `release` group as a dispatch, so the
@@ -159,7 +160,7 @@ exists, and everything after it is idempotent and publishes only what the signed
 | `dependabot` | ubuntu | read | On a push only: decides whether a Dependabot merge releases a patch. |
 | `guard` | ubuntu | read | Refuses anything but `main`; resolves the version; writes the notes; checks the tag. |
 | `ci-green` | ubuntu | `actions: read` | Requires `ci.yaml`'s `ci-result` green on the push of this commit. |
-| `audit` | ubuntu | read | `make audit-deps`: cargo-deny's advisories check and govulncheck, now. |
+| `audit` | ubuntu | read | `make audit-deps`: cargo-deny's advisories check, now. |
 | `build-linux` | ubuntu | read | `make rust-release-binaries`: both static Linux binaries. |
 | `build-macos` | macOS (arm64) | read | `make release-darwin-binary`: the native macOS binary. |
 | `release` | ubuntu, `release` environment | `contents: write`, OIDC, attestations | Everything else, in the order below. |
@@ -183,11 +184,10 @@ built.
    `ci-result` must have passed on the push of this exact commit to `main`, in that run's newest
    attempt, or the release fails without building anything. Only the time-sensitive check runs
    again: the `audit` job runs `make audit-deps` — `cargo deny check advisories` over every crate
-   (the RustSec database `cargo audit` reads too, so it would add nothing) and, while the Go module
-   remains, govulncheck — because advisories are published every day and the dependencies CI scanned
-   may have one now. It needs nothing and nothing needs it, so it runs beside the builds; step 9
-   waits for it. [What CI proves for a release](#what-ci-proves-for-a-release) lists what moved
-   where.
+   (the RustSec database `cargo audit` reads too, so it would add nothing) — because advisories are
+   published every day and the dependencies CI scanned may have one now. It needs nothing and
+   nothing needs it, so it runs beside the builds; step 9 waits for it. [What CI proves for a
+   release](#what-ci-proves-for-a-release) lists what moved where.
 3. **Resolve the version**, with gh-composite-actions' `release-version`. Only strict
    `vMAJOR.MINOR.PATCH` tags are releases, `^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$`
    (`RELEASE_TAG_REGEX` in the workflow is the same regex), with no leading zeros, no pre-release
@@ -224,10 +224,10 @@ built.
    there would compare the catalog against itself.
 4. **Write the notes**, and apply the catalog version rule below. The previous release's catalog
    comes from [`scripts/previous-catalog.sh`](../scripts/previous-catalog.sh), which reads either
-   path `models.yaml` has lived at and fails on a predecessor holding neither; only a first release,
-   with no release tag at all, compares against the empty catalog. `relnotes` (`crates/catalog-gen`)
-   writes the header, and [`scripts/release-notes.sh`](../scripts/release-notes.sh) adds the
-   changelog and the footer.
+   path `models.yaml` has lived at (`internal/catalog/models.yaml` up to v0.10.0) and fails on a
+   predecessor holding neither; only a first release, with no release tag at all, compares against
+   the empty catalog. `relnotes` (`crates/catalog-gen`) writes the header, and
+   [`scripts/release-notes.sh`](../scripts/release-notes.sh) adds the changelog and the footer.
 5. **Check the tag.** If `refs/tags/<version>` already exists on the remote, the run continues only
    when it points at `HEAD` — a recovery. Pointing anywhere else is a hard failure, and so is a
    `git ls-remote` that fails: only an answer that names no such ref reads as absent. The stamps are
@@ -362,9 +362,9 @@ performance improvement, refactor or revert that users should receive is committ
 gh-composite-actions' `setup-svu` installs it from its release archive, checked against a SHA-256
 pinned in the action, so its version moves with the action's pin, which dependabot updates.
 
-One project-specific rule sits on top: **any change to `internal/catalog/models.yaml` that adds or
-moves a byte this binary can send to a monitor is at least a minor release, and is called out at the
-top of the notes.** Somebody deciding whether to upgrade needs to know that the new version can send
+One project-specific rule sits on top: **any change to `catalog/models.yaml` that adds or moves a
+byte this binary can send to a monitor is at least a minor release, and is called out at the top of
+the notes.** Somebody deciding whether to upgrade needs to know that the new version can send
 something the old one could not.
 
 "Can send" is wider than "is write-enabled", and deliberately so. An entry with
@@ -398,10 +398,10 @@ When nothing changed, the header still says so — *"No catalog change: this rel
 what `<previous>` wrote."* — because silence would be indistinguishable from a step that did not
 run.
 
-The commit-message changelog is grouped underneath by `scripts/release-notes.sh`, as goreleaser
-grouped it: `feat(catalog)` and `fix(catalog)` first under **Catalog**, then **Features**, then
-**Bug fixes**, then everything else, oldest first, each line the full SHA and the subject; `docs`,
-`chore`, `ci`, `test`, `style` and merge commits are left out.
+The commit-message changelog is grouped underneath by `scripts/release-notes.sh`, as the 0.x
+releases grouped it: `feat(catalog)` and `fix(catalog)` first under **Catalog**, then **Features**,
+then **Bug fixes**, then everything else, oldest first, each line the full SHA and the subject;
+`docs`, `chore`, `ci`, `test`, `style` and merge commits are left out.
 
 ## What the workflows trust
 
@@ -417,16 +417,8 @@ workflow. A tag is a mutable pointer: `@v7` resolves to whatever that tag points
 job runs, and an action that moves — or whose repository is compromised — would execute inside the
 release job, which holds `contents: write`, an OIDC identity good for Cloudsmith, and the tap token.
 A SHA cannot be moved. Dependabot updates the pins and rewrites the comment, so this costs nothing
-to maintain. `govulncheck` is pinned as a version, `GOVULNCHECK_VERSION` in `.mk/audit-deps.mk`,
-because dependabot cannot see a `go run` argument; cargo-deny comes from gh-composite-actions'
-`setup-cargo-deny`, pinned with the action. Pinning a scanner does not pin what it knows about: both
-fetch their advisory database at run time.
-
-**The Go vulnerability scan runs on the toolchain `go.mod` names.** Both workflows call `setup-go`
-with `go-version-file: go.mod` and then `govulncheck` directly, rather than using
-`golang/govulncheck-action`. That action always forwards its own `go-version-input`, which defaults
-to `stable`, and `setup-go` prefers it over `go-version-file` — so go.mod was ignored and the
-standard-library half of the report described a binary nobody builds.
+to maintain. cargo-deny comes from gh-composite-actions' `setup-cargo-deny`, pinned with the action.
+Pinning a scanner does not pin what it knows about: it fetches its advisory database at run time.
 
 **Verification pins the signing identity, not just the repository.** The keyless cosign certificate
 carries the workflow that produced it, so the documented command checks
@@ -453,59 +445,35 @@ the release requires CI to have passed on the push of the exact commit it releas
 
 | Job | Runner | What it does |
 | --- | --- | --- |
-| `pre-commit-all` | ubuntu | Every pre-commit hook on every file, minus `go-test-repo-mod`, `audit-deps-go` and the cargo hooks, which `test`, `govulncheck` and `rust-linux` run; fails if a hook changed or created a file. |
+| `pre-commit-all` | ubuntu | Every pre-commit hook on every file, minus the cargo hooks, which `rust-linux` runs; fails if a hook changed or created a file. |
 | `scripts` | ubuntu | The shell tests of the licence-header script and of the release scripts (`previous-catalog.sh`, `release-tar.sh`, `release-manifest.sh`, `release-mode.sh`, `release-notes.sh`, `render-cask.sh`), in scratch repositories and directories. |
-| `test` | ubuntu + macos | `make go-test` (`go test -race ./...`) on both, so each backend's build-tagged tests run. Defined in [`go-test.yaml`](../.github/workflows/go-test.yaml), which the Go cache warm-up runs too. |
-| `cross` | ubuntu | `make go-build-cross`, `make go-vet-cross`, `make go-lint-cross`. |
-| `lint-macos` | macos | `golangci-lint run ./...` natively, the only look at `internal/backend/m1ddc` under its tag. |
-| `govulncheck` | ubuntu | `make audit-deps-go`: vulnerability scan of the Go module, test files included. |
-| `release-config` | ubuntu | `goreleaser check`, until `.goreleaser.yaml` goes at the Rust cutover; the release no longer runs goreleaser. |
 | `rust-linux` | ubuntu | The Rust workspace: fmt, clippy, the tests (the meta-tests included), the docs and `make rust-deny`. |
 | `rust-macos` | macos | Clippy and the tests on Apple silicon, then `gmake release-darwin-binary`, the release's macOS build. |
 | `release-dist` | ubuntu | The release's packaging path: `make rust-release-binaries` and `make release-dist` with the pinned zig, cargo-zigbuild and nfpm, then a release manifest written over the result and compared back. |
 | `actionlint` | ubuntu, pull requests | Workflow linting, as inline review comments. |
-| `pre-commit-hooks` | ubuntu, pull requests | The hook suite `make check` runs, minus the hooks with their own job and minus `go-test-repo-mod`. |
+| `pre-commit-hooks` | ubuntu, pull requests | The hook suite `make check` runs, minus the hooks with their own job. |
 | `markdownlint` | ubuntu, pull requests | Markdown linting. |
 | `shellcheck` | ubuntu, pull requests | Shell linting. |
 | `yamllint` | ubuntu, pull requests | YAML linting. |
 | `conventional-commits` | ubuntu, pull requests | Every commit message in the range, because the release version is derived from them. |
 | `ci-result` | ubuntu | Needs every job above except the reviewdog annotation jobs, and fails unless each succeeded; `conventional-commits` may be skipped off pull requests. The one required check, and the job the release's `require-ci-green` reads. |
 
-Four things there are deliberate:
+Three things there are deliberate:
 
-- **`test` runs on both a Linux and a macOS runner.** Each backend sits behind a build tag, so a
-  linter or a compiler running on one OS does not analyse the other's files at all, and three real
-  findings in `internal/backend/m1ddc` sat unreported until the first `make check` was run on a Mac.
-  The macOS runner needs no `m1ddc` installed, because the suite executes no external binary —
-  [testing.md](testing.md).
-- **The linter also runs natively on macOS**, rather than only through `make go-lint-cross`. The
-  cross target narrows the gap but does not close it: it depends on `golangci-lint` being built with
-  a Go no older than the toolchain, and aborts in `GOROOT` — reporting nothing about this repository
-  — when it is not, which is a bad thing to have as the only line of defence. Both jobs read the
-  linter version out of `.pre-commit-config.yaml`, so there is one source of truth and dependabot
-  keeps it moving.
+- **The Rust suite runs on both a Linux and a macOS runner.** Only the code that needs an operating
+  system sits behind `#[cfg(target_os = ...)]`, so a compiler or a linter on one OS never builds
+  the other's backend; `rust-macos` compiles, lints and tests the macOS code natively on every pull
+  request, and builds the release's macOS binary the way the release does. The macOS runner needs no
+  `m1ddc` installed, because the suite executes no external binary — [testing.md](testing.md).
 - **The pre-commit cache is warmed.**
   [`pre-commit-warmup.yaml`](../.github/workflows/pre-commit-warmup.yaml) refills
   `~/.cache/pre-commit` on every push to `main` that touches `.pre-commit-config.yaml`, under the
-  key the reviewdog composite actions read. It matters more here than in the sibling repositories:
-  the `golangci-lint` hook builds the linter from source on a cold cache.
+  key the reviewdog composite actions read.
 - **Only `main` writes a cache.** A pull request can read the caches saved on `main`, and nothing a
   pull request saves is readable by `main` or by another pull request, so a save anywhere else
-  would only spend the repository's cache quota. The Go module and build cache is saved by
-  [`go-cache-warmup.yaml`](../.github/workflows/go-cache-warmup.yaml) alone: it runs
-  `go-test.yaml` on both OSes on every push to `main` that touches Go code, `go.mod`, `go.sum`,
-  `models.yaml`, test data or the build files (and weekly, so GitHub does not evict the entry), and
-  saves one entry per OS keyed by commit, then prunes all but the newest two of each with
-  gh-composite-actions' `prune-caches`. Every CI Go job sets `setup-go` up with `cache: false` and
-  restores that entry, never saving; the keys fall back from the exact `go.sum` to the Go version to
-  the OS, so a dependency bump still starts warm. The native macOS lint's own `golangci-lint`
-  cache is saved on `main` only. The release restores and saves nothing: it builds from a clean
-  cache.
-
-The `pre-commit-hooks` job sets Go up before the composite action, because `go-generate-catalog` and
-the `golangci-lint` hooks need a toolchain matching `go.mod` and the action installs only
-`pre-commit`. `go-generate-catalog` is in that job on purpose: a pull request that edits
-`models.yaml` without regenerating what is built from it gets the diff posted as a review comment.
+  would only spend the repository's cache quota. The Rust jobs' `rust-cache` steps save with
+  `save-if` set to `main` only, and the pre-commit cache is saved by its warm-up alone. The release
+  restores and saves nothing: it builds from a clean cache.
 
 ## What CI proves for a release
 
@@ -521,12 +489,8 @@ changes with the calendar.
 | The macOS release build (`release-darwin-binary`) | `rust-macos` | runs: `build-macos`, the only build of the shipped binary |
 | The Linux release build, archives, packages, checksums, manifest | `release-dist` | runs: `build-linux` and `release`, the only build of the shipped artifacts |
 | The release scripts' tests | `scripts` | never runs here; covered by `ci-green` |
-| `make go-test` with `-race`, Linux and macOS | `test` | never runs here; covered by `ci-green` |
-| `make go-build-cross`, `go-vet-cross`, `go-lint-cross` | `cross` | never runs here; covered by `ci-green` |
-| Native macOS Go lint | `lint-macos` | never runs here; covered by `ci-green` |
 | Every pre-commit hook on every file | `pre-commit-all` | never runs here; covered by `ci-green` |
-| `goreleaser check` | `release-config` | no longer relevant: the release runs no goreleaser |
-| Advisories: cargo-deny's and govulncheck (`make audit-deps`) | `rust-linux` (`rust-deny`), `govulncheck` | still runs: `audit`, in parallel with the build, required before anything is attested or tagged |
+| Advisories: cargo-deny's (`make audit-deps`) | `rust-linux` (`rust-deny`) | still runs: `audit`, in parallel with the build, required before anything is attested or tagged |
 | Sign, attest, manifest, publish | not run | runs: the only signing and publishing |
 
 What that relies on: the commit is the same (the gate compares the run's `head_sha` with the

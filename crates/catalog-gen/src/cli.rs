@@ -29,7 +29,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use clap::Parser;
 
 use crate::error::Error;
-use crate::{Document, first_difference, generate, parse, relnotes};
+use crate::{Document, first_difference, generate, generate_document, parse, relnotes};
 
 /// Why a binary stopped. Its `Debug` is its message, because that is what a `main` returning
 /// `Err` prints.
@@ -71,7 +71,7 @@ pub enum Failure {
         source: io::Error,
     },
     /// `catalog-gen --check` found the committed file differs from a fresh rendering.
-    #[error("{} is stale: run `make catalog-generate` (and `make go-generate`, which renders the Go table and docs/compatibility.md) and commit the result.\n{difference}", path.display())]
+    #[error("{} is stale: run `make catalog-generate` and commit the result.\n{difference}", path.display())]
     Stale {
         /// The committed file.
         path: PathBuf,
@@ -86,23 +86,22 @@ impl fmt::Debug for Failure {
     }
 }
 
-/// `catalog-gen`: renders the catalog file into the Rust source monmux compiles. It writes only
-/// that file: the Go generator owns the generated region of docs/compatibility.md until the
-/// cutover.
+/// `catalog-gen`: renders the catalog file into the Rust source monmux compiles and, with
+/// `--doc`, into the generated region of the compatibility document.
 #[derive(Debug, Parser)]
 #[command(name = "catalog-gen", about, long_about = None)]
 struct GenerateArgs {
     /// The catalog file to read.
-    #[arg(
-        long,
-        value_name = "PATH",
-        default_value = "internal/catalog/models.yaml"
-    )]
+    #[arg(long, value_name = "PATH", default_value = "catalog/models.yaml")]
     input: PathBuf,
     /// The Rust file to write.
     #[arg(long, value_name = "PATH", default_value = "src/catalog/models_gen.rs")]
     output: PathBuf,
-    /// Write nothing: fail when the file differs from a fresh rendering.
+    /// The Markdown document whose generated region to rewrite (docs/compatibility.md); everything
+    /// outside its markers is kept byte for byte.
+    #[arg(long, value_name = "PATH")]
+    doc: Option<PathBuf>,
+    /// Write nothing: fail when a file differs from a fresh rendering.
     #[arg(long)]
     check: bool,
 }
@@ -148,8 +147,9 @@ fn arguments<T: Parser>(
 ///
 /// # Errors
 ///
-/// A [`Failure`] for bad arguments, a file that cannot be read or written, a catalog that does not
-/// render, and, under `--check`, a committed file that is stale.
+/// A [`Failure`] for bad arguments, a file that cannot be read or written, a catalog or a document
+/// that does not render, and, under `--check`, a committed file that is stale. Every rendering is
+/// made before anything is written, so a failure to render one file writes neither.
 pub fn catalog_gen(
     args: impl IntoIterator<Item = impl Into<OsString> + Clone>,
     stdout: &mut dyn Write,
@@ -162,20 +162,32 @@ pub fn catalog_gen(
         path: args.input.clone(),
         source,
     })?;
-    if args.check {
-        let committed = read(&args.output)?;
-        if committed == rendered {
-            return Ok(());
-        }
-        return Err(Failure::Stale {
-            difference: first_difference(&committed, &rendered),
-            path: args.output,
-        });
+    let mut outputs = vec![(args.output, rendered)];
+    if let Some(doc) = args.doc {
+        let spliced =
+            generate_document(&source, &read(&doc)?).map_err(|source| Failure::Render {
+                path: doc.clone(),
+                source,
+            })?;
+        outputs.push((doc, spliced));
     }
-    publish(&args.output, &rendered).map_err(|source| Failure::Write {
-        what: args.output.display().to_string(),
-        source,
-    })
+    for (path, contents) in outputs {
+        if args.check {
+            let committed = read(&path)?;
+            if committed != contents {
+                return Err(Failure::Stale {
+                    difference: first_difference(&committed, &contents),
+                    path,
+                });
+            }
+        } else {
+            publish(&path, &contents).map_err(|source| Failure::Write {
+                what: path.display().to_string(),
+                source,
+            })?;
+        }
+    }
+    Ok(())
 }
 
 /// Writes `contents` to a temporary file of this run's own beside `output` and renames it over

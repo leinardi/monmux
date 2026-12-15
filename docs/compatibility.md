@@ -1,17 +1,16 @@
 # Compatibility
 
-This page is the human-readable copy of the supported-monitor catalog in `catalog/models.yaml`.
-The catalog is what the binary uses. The two sections between the `BEGIN GENERATED` and
-`END GENERATED` markers — the table and the per-model notes — are rendered from that file by
-`make catalog-generate`: edit the catalog, regenerate, and commit both. (Until the Rust cutover the
-file is `internal/catalog/models.yaml` and `make go-generate` renders this region: see
-[AGENTS.md](../AGENTS.md#until-the-cutover).) Everything outside the markers is written by hand.
-Three tests check the result, so the page and the catalog cannot drift apart without failing the
-build: `the_compatibility_document_matches_the_renderer`
+This page is the human-readable copy of the supported-monitor catalog in
+[`catalog/models.yaml`](../catalog/models.yaml). The catalog is what the binary uses. The two
+sections between the `BEGIN GENERATED` and `END GENERATED` markers — the table and the per-model
+notes — are rendered from that file by `make catalog-generate`: edit the catalog, regenerate, and
+commit both. Everything outside the markers is written by hand. Three tests check the result, so the
+page and the catalog cannot drift apart without failing the build:
+`the_compatibility_document_matches_the_renderer`
 ([`crates/catalog-gen/tests/drift.rs`](../crates/catalog-gen/tests/drift.rs)) compares this file
 against a fresh rendering, and `the_compatibility_document_matches_the_catalog` and
-`the_compatibility_document_carries_every_note_and_source` (`catalog::tests::compatibility`) read
-it back and compare it against the compiled catalog, which is the copy the binary actually uses.
+`the_compatibility_document_carries_every_note_and_source` (`catalog::tests::compatibility`) read it
+back and compare it against the compiled catalog, which is the copy the binary actually uses.
 
 Two models are write-enabled so far, the LG 38WR85QC-W and the Samsung G95NC. Everything else in the
 table is a report somebody else published: recorded because it is useful to a contributor who owns
@@ -96,7 +95,7 @@ column lists what an entry *records*, not what it enables, which is the point: a
 <!-- The generated notes are copied verbatim from models.yaml, one line per note. -->
 <!-- markdownlint-disable line-length -->
 
-<!-- BEGIN GENERATED: edit internal/catalog/models.yaml, then run make go-generate -->
+<!-- BEGIN GENERATED: edit catalog/models.yaml, then run make catalog-generate -->
 
 ## Catalog
 

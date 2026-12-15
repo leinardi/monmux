@@ -21,24 +21,22 @@ reviews:
   auto_approvals:
     enabled: true
 
-  # Generated, or fetched from make-common (AGENTS.md), and the Go lock file. docs/compatibility.md
-  # is only partly generated, so it stays reviewed.
+  # Generated, or fetched from make-common (AGENTS.md). docs/compatibility.md is only partly
+  # generated, so it stays reviewed.
   path_filters:
-    - "!internal/catalog/models_gen.go"
+    - "!src/catalog/models_gen.rs"
     - "!.mk/.mk-common-version"
-    - "!.mk/go.mk"
     - "!.mk/help.mk"
     - "!.mk/pre-commit.mk"
+    - "!.mk/rust.mk"
+    - "!.mk/rust-release.mk"
     - "!scripts/bootstrap-mk-common.sh"
-    - "!go.sum"
 
   # The commit hooks and CI already run these, with the repository's own configuration.
   tools:
     actionlint:
       enabled: false
     checkmake:
-      enabled: false
-    golangci-lint:
       enabled: false
     markdownlint:
       enabled: false

@@ -19,5 +19,7 @@ workspace = true
 repo-meta.workspace = true
 
 [dev-dependencies]
+# The link check's patterns (meta/tests/doc_links.rs).
+regex = "1.13.2"
 # The negative controls: altered copies of the real files in a temporary directory.
 tempfile = "3.27.0"

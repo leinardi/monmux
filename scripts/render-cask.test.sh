@@ -47,7 +47,7 @@ test_the_cask_is_the_reviewed_one() {
 	fi
 }
 
-test_the_cask_keeps_what_the_goreleaser_one_promised() {
+test_the_cask_keeps_what_the_0x_one_promised() {
 	check --version 1.2.3 --sha256 "${SHA}"
 	expect_status 0
 	expect_output 'version "1.2.3"'

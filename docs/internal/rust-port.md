@@ -1,12 +1,13 @@
 # The Rust port
 
-monmux 1.0 is a Rust rewrite of the 0.x Go CLI. The Rust code lands beside the Go code on the
+monmux 1.0 is a Rust rewrite of the 0.x Go CLI. The Rust code landed beside the Go code on the
 long-lived `rust` branch, under commit types that do not release (`build`, `test`, `ci`, `chore`,
-`docs`, `refactor`), and replaces it in one breaking cutover commit, `feat(cli)!: replace the Go
-implementation with Rust`, which releases v1.0.0. This page is the living record of the port: the
-decisions behind it, the layout, the safety rules it keeps, the phases, and the map from every Go
-test to the Rust test that replaces it. The user-facing changes are in
-[docs/migration.md](../migration.md), written in phase 9.
+`docs`, `refactor`), and replaced it in one breaking cutover commit, `feat(cli)!: replace the Go
+implementation with Rust`, which releases v1.0.0. **The cutover is done**: the Go implementation,
+its tests and its tooling are deleted, and the [cutover checklist](#cutover-checklist) below is
+complete. This page is the record of the port: the decisions behind it, the layout, the safety rules
+it keeps, the phases, and the map from every Go test to the Rust test that replaces it. The
+user-facing changes are in [docs/migration.md](../migration.md), written in phase 9.
 
 The port is idiomatic rather than a line-for-line translation: no Go quirk is reproduced for its own
 sake, and every user-facing difference is listed under
@@ -94,12 +95,12 @@ The catalog generator (phase 4):
 ## Branch and commit rules
 
 - Branch `rust` off `main`; the work of each phase lands through a pull request into `rust`
-  (`ci.yaml` runs on every pull request). Rust code lives beside Go until the cutover.
+  (`ci.yaml` runs on every pull request). Rust code lived beside Go until the cutover.
 - Pull requests merge as merge commits and svu reads every commit, so every branch commit uses a
   type that does not release. The single releasing commit is the cutover, with a
   `BREAKING CHANGE:` footer, which makes v1.0.0.
-- Catalog changes keep landing on `main`, through the Go generator, and `main` is merged into
-  `rust` after each; the Rust parity tests (phase 4) catch a divergence.
+- Catalog changes kept landing on `main`, through the Go generator, and `main` was merged into
+  `rust` after each; the Rust parity tests (phase 4) caught a divergence.
 
 ## Layout
 
@@ -203,21 +204,24 @@ command lines and exit codes.
 
 ## Catalog ownership during coexistence
 
-- Until the cutover `models.yaml` stays at `internal/catalog/models.yaml`, and the Go generator
-  owns the generated region of `docs/compatibility.md` (`make go-generate`).
-- The Rust generator writes only `src/catalog/models_gen.rs`. Its document renderer is checked,
-  not written: a parity test renders the region from the same YAML and compares it with the
+- Until the cutover `models.yaml` stayed at `internal/catalog/models.yaml`, and the Go generator
+  owned the generated region of `docs/compatibility.md` (`make go-generate`).
+- The Rust generator wrote only `src/catalog/models_gen.rs`. Its document renderer was checked,
+  not written: a parity test rendered the region from the same YAML and compared it with the
   committed one.
-- At the cutover the YAML moves to `catalog/models.yaml` and the Rust generator takes over the
-  region, in the same commit as the Go deletion.
+- At the cutover the YAML moved to [`catalog/models.yaml`](../../catalog/models.yaml) and the Rust
+  generator took over the region (`catalog-gen --doc`; the marker now names
+  `make catalog-generate`), in the same commit as the Go deletion. The region was byte-identical
+  apart from the marker line, and the parity test became the region's drift test.
 - `relnotes` reads the previous release's catalog at either path; with a predecessor tag that has
   neither, it fails rather than diffing against nothing. `scripts/previous-catalog.sh <tag>`
   prints that baseline (the new path first, then the old one, read from the repository root).
   Only `--first-release` prints the empty catalog, and it fails once any `vX.Y.Z` tag exists: an
   empty or missing tag is a usage error, never a quiet empty baseline. Phase 8 wires it into the
   release.
-- `make catalog-generate` rewrites `src/catalog/models_gen.rs`; `make catalog-check` fails when it
-  is stale. The drift test in `crates/catalog-gen/tests/drift.rs` holds both outputs to the YAML.
+- `make catalog-generate` rewrites `src/catalog/models_gen.rs` and the region of
+  `docs/compatibility.md`; `make catalog-check` fails when either is stale. The drift test in
+  `crates/catalog-gen/tests/drift.rs` holds both outputs to the YAML.
 
 ## Phases
 
@@ -251,8 +255,8 @@ rule holds on the Mac too: no `m1ddc ... set ...`, no `monmux switch` without `-
 
 ## Release (phase 8)
 
-goreleaser is gone from the release path; `.goreleaser.yaml` and CI's `release-config` job stay
-untouched until the cutover deletes them with the Go code, but nothing runs goreleaser to release.
+goreleaser is gone from the release path; `.goreleaser.yaml` and CI's `release-config` job stayed
+untouched until the cutover deleted them with the Go code.
 [`docs/release.md`](../release.md) is the full description; this records what was decided and what
 deliberately changed.
 
@@ -290,9 +294,9 @@ Decisions:
   action decides from what is already published, signed and attested; monmux decides from the
   manifest, because its artifacts are not images and the manifest exists before anything is
   published.
-- **The audit is `make audit-deps`**, now `cargo deny check advisories` plus govulncheck while Go
-  remains. cargo-deny reads the RustSec database `cargo audit` reads, so `cargo audit` was not
-  added. CI's `govulncheck` job and the Go pre-commit hook run `audit-deps-go` only.
+- **The audit is `make audit-deps`**, `cargo deny check advisories` (plus govulncheck until the
+  cutover deleted the Go module, its `govulncheck` CI job and its pre-commit hook). cargo-deny
+  reads the RustSec database `cargo audit` reads, so `cargo audit` was not added.
 - **Dependabot**: a `cargo` ecosystem with `fix(deps)`, and `ecosystems: cargo` in the release's
   `dependabot` job. The `gomod` entry became `chore(deps)`: a Go bump changes no shipped byte now.
 - **CI proves the packaging path**: a `release-dist` job (in `ci-result`'s needs) builds the Linux
@@ -329,11 +333,8 @@ Not yet done: the macOS binary's reproducibility is shown only by the rehearsal 
 differs is refused, never published), and a darwin option for make-common's `rust-release.mk` is to
 be proposed upstream after the rehearsals.
 
-Instead of fork rehearsals, `rust` is merged into `main` before the cutover so the release can be
-dry-run there. Until the cutover, the guard job's "Refuse a real release until the cutover" step
-fails every run that is not a dry run while `go.mod` exists, so neither a dispatch nor a Dependabot
-push can ship the Rust binary as a 0.x patch. The cutover deletes `go.mod`, which lifts it; remove
-the step in the same commit. The interrupted-publish recovery paths are therefore first exercised,
+Instead of fork rehearsals, `rust` was merged into `main` before the cutover so the release could be
+dry-run there. The interrupted-publish recovery paths are therefore first exercised,
 if ever, by the real v1.0.0 release.
 
 ## Test mapping
@@ -669,6 +670,14 @@ gets a row here. Phase 1 ports no Go test: the meta-tests it adds are new.
 | `main.TestAnIdentifiedG95NCSwitchPrintsTheCaveat` | `tests/cli/caveats.rs`: `an_identified_g95nc_switch_prints_the_caveat` | 7 |
 | `main.TestTheUnsafeBannerDoesNotCallAVerifiedValueUnverified` | `tests/cli/unsafe_model.rs`: `the_banner_does_not_call_a_verified_value_unverified` | 7 |
 | `main.TestTheUnsafeBannerSaysWhatTheDisplayIs` | `tests/cli/unsafe_model.rs`: `the_banner_says_what_the_display_is` | 7 |
+| `docs.TestRelativeLinksResolve` | `meta/tests/doc_links.rs`: `every_relative_link_resolves` | 11 |
+| `docs.TestCheckerFindsBrokenLinks` | `meta/tests/doc_links.rs`: `broken_links_are_found` | 11 |
+| `docs.TestSlug` | `meta/tests/doc_links.rs`: `headings_slug_as_github_does` | 11 |
+| `toolchain.TestNoVacuousFlags` | `meta/tests/vacuous_flags.rs`: `no_gate_carries_a_vacuous_flag` (since phase 1, beside the Go test) | 11 |
+| `toolchain.TestVacuousFlagsAreRecognized` | `meta/tests/vacuous_flags.rs`: `each_vacuous_flag_is_caught` | 11 |
+| `toolchain.TestVacuousHitLinesAreOneBased` | None: the line numbering is rust-common `repo-meta`'s `VacuousFlags`, tested there | 11 |
+| `toolchain.TestGoLineIsOneValue` | None: deleted with the Go toolchain it pinned | 11 |
+| `toolchain.TestActionStepsArePinned`, `TestActionPinRules` | None: they held `setup-go` to `go.mod` and `golangci-lint-action` to the hook's rev, both gone with Go | 11 |
 
 Tests with no Go counterpart, added where the Rust port closes a gap Go leaves open (each
 deliberate difference below) or holds a guard to a case Go never tested:
@@ -754,9 +763,9 @@ The catalog (phase 4):
   the dotless i excepted; compared against Go's `unicode.SimpleFold` orbits over every code point,
   it equates exactly what `strings.EqualFold` does, except for the characters Unicode 16 and 17
   added, which Go's tables do not know yet.
-- **`catalog-gen` has no `-doc` flag** until the cutover: the Go generator writes the region of
-  docs/compatibility.md, and the Rust renderer of it is only compared, byte for byte, by the parity
-  test.
+- **`catalog-gen` had no `--doc` flag** until the cutover: the Go generator wrote the region of
+  docs/compatibility.md, and the Rust renderer of it was only compared, byte for byte, by the parity
+  test. The cutover added `--doc`, which `make catalog-generate` passes.
 
 Policy (phase 5):
 
@@ -810,8 +819,8 @@ Backends (phase 6):
   `--edid` argument's hex alike, and holds their serials to the synthetic values; one cut short is
   refused. Go's checked only the labelled serial lines of a text capture.
 - **The fixture allowlist scans `tests/testdata/` only.** Go's scanned every `testdata` directory in
-  the module; until the cutover the Go test keeps covering `internal/**/testdata`, of which
-  `tests/testdata/` holds byte-for-byte copies.
+  the module; until the cutover the Go test covered `internal/**/testdata`, of which
+  `tests/testdata/` holds byte-for-byte copies, and the cutover deleted both.
 
 The orchestration (phase 7):
 
@@ -922,37 +931,40 @@ files only:
 | `vacuous_flags` | No gate carries a flag that makes it pass on nothing, the Rust flags included |
 | `no_exec` | No test, doctest, bench, example or build script reaches a process; no real runner in the library |
 | `release_pins` | The zig, cargo-zigbuild and `rust-std` pins are one value across the Makefile, both workflows and the toolchain; every `RUST_RELEASE_*` setting is `:=` |
+| `doc_links` | Every relative Markdown link and fragment resolves (the `docs-links` hook runs it on every commit) |
 
-Until the cutover the Go meta-tests under `test/` run beside them over the same files.
+Until the cutover the Go meta-tests under `test/` ran beside them over the same files. The cutover
+deleted them: `doc_links` replaces `test/docs`, and `test/toolchain`'s Go line and golangci-lint
+pin checks went with the Go toolchain they pinned.
 
 ## Cutover checklist
 
-Phase 9 wrote the documentation for what 1.0 does. A path or a target that only exists once phase 11
-has run is written as a code span, never as a Markdown link, so the link check passes before the
-cutover; the commit that deletes the Go code works through this list.
+Done: the cutover commit (`feat(cli)!: replace the Go implementation with Rust`) worked through this
+list. Phase 9 wrote the documentation for what 1.0 does, with every path that only existed after
+phase 11 as a code span; the cutover turned them into links where they name a file.
 
 The catalog's new home, `catalog/models.yaml`, and `make catalog-generate` owning the generated
 region of `docs/compatibility.md`:
 
-- [ ] Move `internal/catalog/models.yaml` to `catalog/models.yaml`; point `CATALOG_YAML` in
+- [x] Move `internal/catalog/models.yaml` to `catalog/models.yaml`; point `CATALOG_YAML` in
   `.mk/catalog.mk`, the `cargo-test` hook's `files:` filter in `.pre-commit-config.yaml`,
   `MODELS_YAML` in `crates/catalog-gen/tests/drift.rs` and the `--input` default in
   `crates/catalog-gen/src/cli.rs` at it.
-- [ ] Remove the `go-generate-catalog` hook from `.pre-commit-config.yaml`: it runs the Go
+- [x] Remove the `go-generate-catalog` hook from `.pre-commit-config.yaml`: it runs the Go
   generator, which goes. The `cargo-test` hook, whose drift tests compare both rendered files with
   the YAML, is then the catalog's gate.
-- [ ] Give `catalog-gen` the document writer, so `make catalog-generate` rewrites the region and
+- [x] Give `catalog-gen` the document writer, so `make catalog-generate` rewrites the region and
   `make catalog-check` checks it; change the `BEGIN GENERATED` marker text to name
   `catalog/models.yaml` and `make catalog-generate`; turn the parity test into the drift test of
   the region.
-- [ ] Spots that already describe that state, to re-read and, where a path now exists, turn into a
+- [x] Spots that already describe that state, to re-read and, where a path now exists, turn into a
   link: `docs/architecture.md` ("An operation can only come from the catalog"), `docs/security.md`
   ("Wrong values"), `docs/compatibility.md` (the opening paragraph), `docs/adding-a-monitor.md`
   (steps 3, 5 and 7 and the pull-request checklist), `CONTRIBUTING.md` ("The catalog is evidence,
   not configuration"), `AGENTS.md` (the catalog paragraph under "What this is", "Generated or
   fetched", the validation matrix and "Two rules that keep the blast radius small"),
   `docs/migration.md` ("For contributors: the catalog and the build").
-- [ ] `docs/release.md`: the release notes' header and the catalog-never-a-patch rule name
+- [x] `docs/release.md`: the release notes' header and the catalog-never-a-patch rule name
   `internal/catalog/models.yaml`; name `catalog/models.yaml`, and keep the old path only where the
   v0.10.0 baseline is read through `scripts/previous-catalog.sh`. The same for
   `.github/workflows/release.yaml`: the current-catalog argument of the release-notes step (and its
@@ -961,9 +973,9 @@ region of `docs/compatibility.md`:
 
 The Go implementation:
 
-- [ ] Delete the `go-style-guide` skill (`.agents/skills/go-style-guide/`), and the Go rows, the
+- [x] Delete the `go-style-guide` skill (`.agents/skills/go-style-guide/`), and the Go rows, the
   `go-style-guide` authority row and the Go-specific passes of the `adversarial-review` skill.
-- [ ] Drop the "Until the cutover" section of `AGENTS.md`, and the sentences that point at it: the
+- [x] Drop the "Until the cutover" section of `AGENTS.md`, and the sentences that point at it: the
   parenthetical in `docs/adding-a-monitor.md` step 5, the last sentence of the catalog section and
   the Go prerequisite and code-style sentences of `CONTRIBUTING.md`, the Go guard paragraph in
   `AGENTS.md` and in `docs/testing.md` ("How the no-exec rule is enforced"), the "Until the Rust
@@ -972,19 +984,19 @@ The Go implementation:
   `docs/compatibility.md` (the opening paragraph), the `make go-generate` clause of step 2 of the
   `rust-style-guide` skill's lint loop, and the Go-contract sentences of the `adversarial-review`
   skill's "Exit 64" and "JSON contract" passes.
-- [ ] Re-point every doc mention of a Go-only make target or command: `make verify-go`,
+- [x] Re-point every doc mention of a Go-only make target or command: `make verify-go`,
   `make go-generate`, `make go-tidy`, `make audit-deps-go`, `make go-test`, `*-cross`, `go test`.
   They are in `AGENTS.md` (common commands, validation matrix, "Generated or fetched"),
   `CONTRIBUTING.md` (prerequisites, building and testing), `docs/testing.md` ("Repository
   meta-tests", "Running them"), `docs/release.md` (the audit job, the CI table, "What CI proves for
   a release") and the comments of `.mk/verify.mk` and `.mk/audit-deps.mk`.
-- [ ] Remove `verify-go` from the `verify` recipe and delete the `verify-go` target in
+- [x] Remove `verify-go` from the `verify` recipe and delete the `verify-go` target in
   `.mk/verify.mk`, so `make verify` runs `verify-rust` and `verify-scripts` only.
-- [ ] Replace the Markdown link check: `go test ./test/docs/` (the `docs-links` hook, and the
+- [x] Replace the Markdown link check: `go test ./test/docs/` (the `docs-links` hook, and the
   `**/*.md` row of the validation matrix) goes with `test/`, so the meta crate, or another
   file-reading check, takes over relative links and anchors first.
-- [ ] `tests/testdata/argv/` stays as a fixture once the Go suite that wrote it is gone; reword
+- [x] `tests/testdata/argv/` stays as a fixture once the Go suite that wrote it is gone; reword
   "written by the Go suite" in `docs/testing.md` and the README there.
-- [ ] Remove the Go caches and jobs the docs describe: `go-cache-warmup.yaml` in `AGENTS.md`'s
+- [x] Remove the Go caches and jobs the docs describe: `go-cache-warmup.yaml` in `AGENTS.md`'s
   release paragraph, and the `test`, `cross`, `lint-macos`, `govulncheck` and `release-config`
   rows of `docs/release.md`.

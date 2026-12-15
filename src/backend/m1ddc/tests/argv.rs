@@ -14,9 +14,8 @@
  * limitations under the License.
  */
 
-//! The byte parity of the Go and Rust planners: every command the Go backend plans for the
-//! captured displays is committed in tests/testdata/argv/m1ddc.txt, and this plans the same ones
-//! here.
+//! The byte parity of the Go and Rust planners: every command the 0.x Go backend planned for the
+//! captured displays is frozen in tests/testdata/argv/m1ddc.txt, and this plans the same ones here.
 
 use std::path::Path;
 use std::slice;
@@ -28,7 +27,7 @@ use crate::backend::tests::{argv_line, golden_argv};
 use crate::catalog::{self, Mechanism};
 use crate::policy::{self, Request};
 
-/// What the Go backend planned, written by its `TestPlannedArgvMatchesTheGolden`.
+/// What the 0.x Go backend planned, as its `TestPlannedArgvMatchesTheGolden` wrote it.
 const GOLDEN: &str = include_str!(concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/tests/testdata/argv/m1ddc.txt"

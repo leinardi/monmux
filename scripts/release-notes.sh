@@ -15,8 +15,8 @@
 # limitations under the License.
 #
 # Writes a release's notes: the catalog section relnotes generated from models.yaml, the changelog
-# of the commits since the previous release grouped the way goreleaser grouped it, and the install
-# and verification footer. The release workflow publishes the result as the GitHub release body.
+# of the commits since the previous release grouped the way the 0.x releases grouped it, and the
+# install and verification footer. The release workflow publishes the result as the GitHub release body.
 #
 # The changelog reads every commit in <previous>..HEAD (all of HEAD's history for a first release),
 # oldest first, and drops the subjects that start with docs, chore, ci, test or style and the merge

@@ -1,13 +1,14 @@
 # The supported-monitor catalog: the complete set of bytes monmux is willing to
 # send to a monitor, with the evidence for each one next to it.
 #
-# This file is the source of truth. internal/catalog/models_gen.go is rendered
-# from it and is what the binary compiles; nothing reads this file at run time.
-# After editing, run `make go-generate` and commit both files. A test fails the
-# build if the two ever disagree.
+# This file is the source of truth. src/catalog/models_gen.rs is rendered from
+# it and is what the binary compiles; nothing reads this file at run time. The
+# generated region of docs/compatibility.md is rendered from it too. After
+# editing, run `make catalog-generate` and commit all three files. A test fails
+# the build if they ever disagree.
 #
 # Rules for editing it, enforced by the generator and by the tests in
-# catalog_test.go, and spelled out in docs/adding-a-monitor.md:
+# src/catalog/tests.rs, and spelled out in docs/adding-a-monitor.md:
 #
 #   - The models are written in one order: the write-enabled ones first, then by
 #     vendor, then by model name, neither compared for case. The generator
@@ -46,7 +47,7 @@
 # have to share a code: a bare identity next to a pinned one is rejected.
 #
 # The evidence of an input is a record, not a sentence. The generator composes
-# the sentence that reaches models_gen.go and docs/compatibility.md, so every
+# the sentence that reaches models_gen.rs and docs/compatibility.md, so every
 # entry of one grade reads the same way:
 #
 #   grade: verified    a direct test on the unit; needs date, tool and note

@@ -43,13 +43,10 @@ const LICENSE_HEADER: &str = "/*
  * limitations under the License.
  */";
 
-/// The lines that say the file is not written by hand, and what regenerates it. Until the Rust
-/// cutover the Go generator owns `models_gen.go` and the generated region of
-/// `docs/compatibility.md`, so a YAML edit needs both generators.
+/// The lines that say the file is not written by hand, and what regenerates it.
 pub(crate) const GENERATED_MARKER: &str =
-    "//! Generated - do not edit; edit internal/catalog/models.yaml, then run both
-//! `make go-generate` (`models_gen.go`, `docs/compatibility.md`) and `make catalog-generate`
-//! (this file), and commit everything they change.";
+    "//! Generated - do not edit; edit catalog/models.yaml, then run `make catalog-generate`, which
+//! rewrites this file and the generated region of `docs/compatibility.md`, and commit both.";
 
 /// Renders a validated catalog into the Rust source of the table. The output depends only on the
 /// catalog, so regenerating an unchanged file produces an unchanged file.

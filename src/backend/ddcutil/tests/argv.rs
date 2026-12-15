@@ -14,8 +14,8 @@
  * limitations under the License.
  */
 
-//! The byte parity of the Go and Rust planners: every command the Go backend plans for the fixture
-//! displays is committed in tests/testdata/argv/ddcutil.txt, and this plans the same ones here.
+//! The byte parity of the Go and Rust planners: every command the 0.x Go backend planned for the
+//! fixture displays is frozen in tests/testdata/argv/ddcutil.txt, and this plans the same ones here.
 
 use std::slice;
 
@@ -26,7 +26,7 @@ use crate::backend::tests::{LG_EDID, argv_line, golden_argv, write};
 use crate::catalog::{self, Mechanism};
 use crate::policy::{self, Request};
 
-/// What the Go backend planned, written by its `TestPlannedArgvMatchesTheGolden`.
+/// What the 0.x Go backend planned, as its `TestPlannedArgvMatchesTheGolden` wrote it.
 const GOLDEN: &str = include_str!(concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/tests/testdata/argv/ddcutil.txt"

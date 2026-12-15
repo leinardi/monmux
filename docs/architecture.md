@@ -76,13 +76,13 @@ never reported as one that did not run.
 `catalog::Operation` carries the mechanism and the 16-bit value to write — a SetVCP sends an SH/SL
 pair — and its fields are private to the `catalog` module. Only the catalog builds one, so the only
 operations that exist are the ones compiled in from the catalog. The catalog is written in
-`catalog/models.yaml` and rendered into the committed `src/catalog/models_gen.rs` by
-`make catalog-generate`; the rendering happens at development time, so the binary contains no
-catalog parser and reads no catalog file at run time, and a test fails the build if the two files
-disagree. There is no invalid `Operation`: a lookup that finds nothing writable returns `None`, and
-a `Mechanism` outside the closed enum cannot be written down. There is no code path that turns a
-number a user typed into an operation — the CLI takes symbolic inputs, a connector
-kind such as `dp` or `hdmi` optionally numbered such as `hdmi2`, and nothing else.
+[`catalog/models.yaml`](../catalog/models.yaml) and rendered into the committed
+`src/catalog/models_gen.rs` by `make catalog-generate`; the rendering happens at development time,
+so the binary contains no catalog parser and reads no catalog file at run time, and a test fails the
+build if the two files disagree. There is no invalid `Operation`: a lookup that finds nothing
+writable returns `None`, and a `Mechanism` outside the closed enum cannot be written down. There is
+no code path that turns a number a user typed into an operation — the CLI takes symbolic inputs, a
+connector kind such as `dp` or `hdmi` optionally numbered such as `hdmi2`, and nothing else.
 
 ### 2. A command cannot be forged
 

@@ -23,10 +23,10 @@ MK_COMMON_VERSION     ?= v1
 MK_COMMON_DIR         := $(REPO_ROOT)/.mk
 
 # Shared snippets coming from make-common
-MK_COMMON_FILES       := help.mk go.mk pre-commit.mk rust.mk rust-release.mk
+MK_COMMON_FILES       := help.mk pre-commit.mk rust.mk rust-release.mk
 
 # Repo-local snippets that are NOT in make-common
-MK_LOCAL_FILES        := cross.mk audit-deps.mk verify.mk catalog.mk release.mk
+MK_LOCAL_FILES        := audit-deps.mk verify.mk catalog.mk release.mk
 
 MK_COMMON_BOOTSTRAP_SCRIPT := $(REPO_ROOT)/scripts/bootstrap-mk-common.sh
 
@@ -41,14 +41,12 @@ MK_COMMON_BOOTSTRAP := $(shell "$(MK_COMMON_BOOTSTRAP_SCRIPT)" \
 # Project-specific config
 # -----------------------------------------------------------------------------
 BIN_NAME     ?= monmux
-GO_CMD       ?= ./cmd/monmux
-GO_PKG       ?= ./...
 DIST_DIR     ?= dist
 
-# Drop-in runtime defaults for `make go-run` and `make rust-run`
+# Drop-in runtime default for `make rust-run`
 ARGS ?= info
 
-# Rust settings (rust.mk). The Rust port reads MONMUX_{VERSION,COMMIT,DATE} at compile time;
+# Rust settings (rust.mk). monmux reads MONMUX_{VERSION,COMMIT,DATE} at compile time;
 # rust-run names monmux's binary, so a binary added to any member cannot change what it runs.
 RUST_STAMP_PREFIX := MONMUX
 RUST_RUN_BIN      := monmux
