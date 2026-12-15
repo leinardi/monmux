@@ -745,20 +745,30 @@ The leaves (phase 3):
   `ddcutil_path`/`m1ddc_path` would pick the executable preflight and enumeration run. The error
   names both paths, how to keep reading nothing (`XDG_CONFIG_HOME` set to the absolute form of its
   value) and the explicit adoption (set to the absolute `$HOME/.config`, or unset), and never
-  suggests moving the fallback, which 0.x started without the relative value reads. With no
-  fallback file, both read nothing and nothing is refused (with `HOME` unset or relative too, 1.0
-  has no home and fails with `NoHome`). A
-  relative `HOME` cannot adopt anything: Go used it only with `XDG_CONFIG_HOME` empty or unset,
-  where 1.0 has no absolute home and fails with `NoHome`.
+  suggests moving the fallback, which 0.x started without the relative value reads. The fallback is
+  opened once and decided on (present: refused unread; not found: no configuration), never checked
+  and then read, so a file appearing in between cannot be adopted; the 0.x location is probed by
+  opening it too. With no fallback file, both read nothing and nothing is refused. A relative value
+  with nothing under it and no absolute home behind it (`HOME` unset or relative too, or a relative
+  `HOME` alone) is no configuration, as Go read none there, rather than `NoHome`; `NoHome` is left
+  for neither variable set, and says "neither XDG_CONFIG_HOME nor HOME is set to an absolute path".
+  A relative `HOME` cannot adopt anything: Go used it only with `XDG_CONFIG_HOME` empty or unset,
+  where 1.0 has no absolute home to fall back to.
   Both the 0.x location and the active one are cleaned lexically by `lexical::clean`, Go's
   `filepath.Clean` on Unix (Go's `filepath.Join` cleaned what it joined): `missing/../cfg` is
   `cfg` even when `missing` does not exist, and `/a/link/../x` is `/a/x` whatever `link` points
   at, never what `canonicalize` would make of it. So 1.0 reads exactly the file 0.x read.
-  `resolve_tool` cleans a configured tool path and a PATH match with the same helper before
-  `canonicalize`, as Go's `filepath.Abs` (and `exec.LookPath`'s `filepath.Join`) cleaned before
-  `filepath.EvalSymlinks`: `/opt/x/link/../bin/ddcutil` runs `/opt/x/bin/ddcutil`, as 0.x did.
+  `resolve_tool` cleans a configured tool path, and each PATH candidate before its executable test
+  (so the path tested is the path that wins, and a later entry is still tried), with the same helper
+  before `canonicalize`, as Go's `filepath.Abs` (and `exec.LookPath`'s `filepath.Join`) cleaned
+  before `filepath.EvalSymlinks`: `/opt/x/link/../bin/ddcutil` runs `/opt/x/bin/ddcutil`, as 0.x did.
   The working directory is a parameter, set by the binary's wiring, so the library still
   reads no environment and the tests need no `chdir`.
+- **The link checker's whitespace is Go's.** `meta/tests/doc_links.rs` spells RE2's ASCII `\s`,
+  `[\t\n\f\r ]`, in its link patterns, where the regex crate's `\s` is Unicode: a no-break space
+  inside an unbracketed destination is part of the target, so a broken one is reported rather than
+  passing as its valid prefix. Connector punctuation (`\p{Pc}`) stays in heading slugs, as Go's
+  `unicode.Pc` kept it.
 - **`Refusal` is matched, not unwrapped**: Go's `refusal.Is` searched an error chain; Rust code
   returns the typed `Refusal` and matches on `reason`.
 

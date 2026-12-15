@@ -90,6 +90,37 @@ fn a_path_is_cleaned_before_its_symlinks_are_followed() {
     );
 }
 
+/// Each PATH candidate is cleaned before it is tested, as 0.x's `exec.LookPath` joined (and so
+/// cleaned) it: `<x>/link/../bin` holds no tool lexically, even though the filesystem, following
+/// `link`, finds one, so the later entry wins, as it did for 0.x.
+#[cfg(unix)]
+#[test]
+fn a_path_entry_is_cleaned_before_it_is_tested() {
+    let root = tempfile::tempdir().expect("a scratch directory");
+    chmod(root.path(), 0o755);
+    mkdir(&root.path().join("x"));
+    chmod(&root.path().join("x"), 0o755);
+    // Through the link, <x>/link/../bin is <elsewhere>/bin, which holds a tool; <x>/bin does not.
+    place(&root.path().join("elsewhere/bin"));
+    chmod(&root.path().join("elsewhere"), 0o755);
+    mkdir(&root.path().join("elsewhere/deep"));
+    chmod(&root.path().join("elsewhere/deep"), 0o755);
+    std::os::unix::fs::symlink(
+        root.path().join("elsewhere/deep"),
+        root.path().join("x/link"),
+    )
+    .expect("a symbolic link");
+    let want = place(&root.path().join("y/bin"));
+    chmod(&root.path().join("y"), 0o755);
+    let search_path =
+        std::env::join_paths([root.path().join("x/link/../bin"), root.path().join("y/bin")])
+            .expect("a PATH value");
+    assert_eq!(
+        resolve_tool(TOOL, None, "ddcutil_path", Some(&search_path)),
+        Ok(want)
+    );
+}
+
 /// A configured path is the only way to override PATH, and it must be absolute: a relative one
 /// would depend on where monmux happened to be started from.
 ///

@@ -163,10 +163,14 @@ things changed in how it is read:
   applied, and its tool paths would choose which executable runs. Set `XDG_CONFIG_HOME` to the
   absolute form of its value, which the message prints, to keep reading none, as 0.x did; set it to
   the absolute `~/.config` the message prints, or unset it, to adopt the file. Leave the file where
-  it is: 0.x started without the relative value reads it.
-- **A configured `ddcutil_path` or `m1ddc_path`, and a PATH entry, are cleaned lexically** before
-  their symbolic links are followed, as 0.x's `filepath.Abs` and `exec.LookPath` cleaned them, so
-  `/opt/x/link/../bin/ddcutil` runs `/opt/x/bin/ddcutil`, the same executable 0.x ran.
+  it is: 0.x started without the relative value reads it. With nothing under a relative value and
+  no absolute home to fall back to, 1.0 reads no configuration, as 0.x did; only with neither
+  variable set does it stop, saying that neither is set to an absolute path.
+- **A configured `ddcutil_path` or `m1ddc_path`, and each PATH candidate, are cleaned lexically**
+  before they are tested and their symbolic links followed, as 0.x's `filepath.Abs` and
+  `exec.LookPath` cleaned them, so `/opt/x/link/../bin/ddcutil` runs `/opt/x/bin/ddcutil`, the
+  same executable 0.x ran, and a PATH entry whose cleaned path holds no tool is passed over for the
+  next one, as 0.x passed it over.
 
 ## Packages and install
 

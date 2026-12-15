@@ -23,6 +23,8 @@
 //! all, which is why an unknown key is an error rather than something to ignore.
 
 use std::ffi::OsString;
+use std::fs;
+use std::io;
 use std::path::{Path, PathBuf};
 
 use config_layer::yaml::{self, Booleans, FileError, MissingFile};
@@ -56,7 +58,10 @@ pub struct Config {
 #[derive(Debug, thiserror::Error)]
 pub enum ConfigError {
     /// Neither `XDG_CONFIG_HOME` nor `HOME` names an absolute directory.
-    #[error("cannot locate the configuration file: neither {XDG_CONFIG_HOME} nor HOME is set")]
+    #[error(
+        "cannot locate the configuration file: neither {XDG_CONFIG_HOME} nor HOME is set to an \
+         absolute path"
+    )]
     NoHome,
     /// The file exists but cannot be read or is not YAML.
     #[error("the configuration file cannot be read: {0}")]
@@ -163,8 +168,14 @@ pub fn path(env: impl Fn(&str) -> Option<OsString>) -> Result<PathBuf, ConfigErr
 /// to `$HOME/.config`. When that fallback file exists, loading fails too, rather than letting its
 /// tool paths choose which executable runs.
 ///
-/// A relative `HOME` has no such case: 0.x used it only with `XDG_CONFIG_HOME` empty or unset,
-/// and then 1.0 has no absolute home at all and fails with [`ConfigError::NoHome`].
+/// A relative value with nothing under it and no absolute home to fall back to (a relative `HOME`,
+/// or a relative `XDG_CONFIG_HOME` with `HOME` unset or relative) is no configuration, as it was
+/// for 0.x, rather than [`ConfigError::NoHome`]: there is nothing to lose and nothing to adopt.
+/// A relative `HOME` has no fallback case: 0.x used it only with `XDG_CONFIG_HOME` empty or
+/// unset, and then 1.0 has no absolute home.
+///
+/// Every probe opens the file and decides on the result, never an existence check followed by a
+/// separate read.
 ///
 /// `env` reads a variable; `working_directory` is what a relative value is resolved against, the
 /// process's current directory in the binary.
@@ -179,43 +190,59 @@ pub fn load(
     working_directory: &Path,
 ) -> Result<Config, ConfigError> {
     let found = path(&env);
-    if let Some((variable, value, relative)) = relative_home(&env) {
-        let file = clean(&working_directory.join(relative));
-        let absolute = clean(&working_directory.join(&value));
-        // An error other than "not there" is not proof of absence: 0.x would have failed to read
-        // the file too, so it is refused.
-        let present = !matches!(file.try_exists(), Ok(false));
-        let moved_to = found.as_ref().ok().cloned();
-        if present && !same_file(&file, moved_to.as_deref()) {
-            return Err(ConfigError::RelativeHome {
-                variable,
-                value,
-                file,
-                absolute,
-                moved_to,
-            });
-        }
-        // Only through XDG_CONFIG_HOME: 0.x used a relative HOME only with XDG_CONFIG_HOME empty
-        // or unset, and then 1.0 has no absolute home, so `moved_to` is `None`.
-        if !present
-            && let Some(fallback) = moved_to
-            && !matches!(fallback.try_exists(), Ok(false))
+    let Some((variable, value, relative)) = relative_home(&env) else {
+        return load_from(&found?);
+    };
+    let file = clean(&working_directory.join(relative));
+    let absolute = clean(&working_directory.join(&value));
+    let moved_to = found.ok();
+    if present(&file) {
+        if same_file(&file, moved_to.as_deref())
+            && let Some(same) = moved_to
         {
+            return load_from(&same);
+        }
+        return Err(ConfigError::RelativeHome {
+            variable,
+            value,
+            file,
+            absolute,
+            moved_to,
+        });
+    }
+    // 0.x read no configuration here. 1.0 reads none either, unless it has an absolute home to
+    // fall back to, which only a relative XDG_CONFIG_HOME leaves: 0.x used a relative HOME only
+    // with XDG_CONFIG_HOME empty or unset, and then 1.0 has no absolute home.
+    let Some(fallback) = moved_to else {
+        return Ok(Config::default());
+    };
+    // Opened once and decided on: no separate check before a read that could find another file.
+    // A file there is refused unread; only its absence, as the open reports it, is no
+    // configuration. Any other error is not proof of absence and is refused too.
+    match fs::File::open(&fallback) {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(Config::default()),
+        Ok(_) | Err(_) => {
             // The fallback is <absolute HOME>/.config/monmux/config.yaml: its home is two up.
             let fallback_home = fallback
                 .parent()
                 .and_then(Path::parent)
                 .map_or_else(PathBuf::new, Path::to_path_buf);
-            return Err(ConfigError::UnappliedFallback {
+            Err(ConfigError::UnappliedFallback {
                 value,
                 file,
                 fallback,
                 absolute,
                 fallback_home,
-            });
+            })
         }
     }
-    load_from(&found?)
+}
+
+/// Whether the file 0.x would have read is there, decided by opening it: only "not found" is
+/// absence. Any other error is not proof of absence, and 0.x would have failed to read the file
+/// too, so it counts as present and is refused.
+fn present(file: &Path) -> bool {
+    !matches!(fs::File::open(file), Err(error) if error.kind() == io::ErrorKind::NotFound)
 }
 
 /// The configuration home 0.x used when it was a relative path: the variable, its value and the

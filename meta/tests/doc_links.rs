@@ -32,10 +32,16 @@ fn pattern(source: &str) -> Regex {
     Regex::new(source).unwrap_or_else(|error| panic!("the pattern {source:?}: {error}"))
 }
 
-static INLINE_LINK: LazyLock<Regex> =
-    LazyLock::new(|| pattern(r#"!?\[[^\]]*\]\(\s*(<[^>]*>|[^)\s]+)(?:\s+"[^"]*")?\s*\)"#));
+// The link patterns spell out Go's RE2 `\s`, `[\t\n\f\r ]`: the regex crate's `\s` is Unicode
+// whitespace, so a no-break space (U+00A0) would end an unbracketed destination early and a broken
+// target would pass as its valid prefix.
+static INLINE_LINK: LazyLock<Regex> = LazyLock::new(|| {
+    pattern(
+        r#"!?\[[^\]]*\]\([\t\n\f\r ]*(<[^>]*>|[^)\t\n\f\r ]+)(?:[\t\n\f\r ]+"[^"]*")?[\t\n\f\r ]*\)"#,
+    )
+});
 static REFERENCE_DEF: LazyLock<Regex> =
-    LazyLock::new(|| pattern(r"^\s{0,3}\[[^\]]+\]:\s*(<[^>]*>|\S+)"));
+    LazyLock::new(|| pattern(r"^[\t\n\f\r ]{0,3}\[[^\]]+\]:[\t\n\f\r ]*(<[^>]*>|[^\t\n\f\r ]+)"));
 static ATX_HEADING: LazyLock<Regex> =
     LazyLock::new(|| pattern(r"^\s{0,3}(#{1,6})\s+(.*?)\s*#*\s*$"));
 static HTML_ANCHOR: LazyLock<Regex> = LazyLock::new(|| pattern(r#"<a\s+(?:id|name)="([^"]+)""#));
@@ -341,6 +347,9 @@ fn broken_links_are_found() {
         "[in a fence](missing-three.md)",
         "```",
         "[outside](../outside.md)",
+        "[nbsp](b.md\u{a0}x) [angle](<b.md>) [angle anchor](<b.md#heading-two>)",
+        "[ref]: b.md\u{a0}y",
+        "[angle ref]: <b.md>",
     ]
     .join("\n");
     fs::write(directory.path().join("a.md"), content).expect("a.md");
@@ -352,6 +361,8 @@ fn broken_links_are_found() {
             r#"a.md:4: link "missing.md": missing.md does not exist"#,
             r#"a.md:4: link "b.md#nope": b.md has no heading or anchor #nope"#,
             r#"a.md:8: link "../outside.md" leaves the repository"#,
+            "a.md:9: link \"b.md\\u{a0}x\": b.md\u{a0}x does not exist",
+            "a.md:10: link \"b.md\\u{a0}y\": b.md\u{a0}y does not exist",
         ]
     );
 }

@@ -273,6 +273,15 @@ Its `ddcutil_path` or `m1ddc_path` would choose which tool monmux runs, so adopt
 call: set or unset `XDG_CONFIG_HOME` as the message says. Leave the file where it is: 0.x started
 without the relative value reads it.
 
+With neither variable set at all, there is no configuration home:
+
+```text
+Error: cannot locate the configuration file: neither XDG_CONFIG_HOME nor HOME is set to an absolute path
+```
+
+Set one of them to an absolute path. A relative value with nothing under it is not this error: it
+reads no configuration, as 0.x did. See [configuration.md](configuration.md).
+
 ## Exit code 64
 
 The command line was rejected before monmux opened anything: no configuration file, no backend, no
