@@ -19,11 +19,14 @@
 use monmux::backend::Display;
 use monmux::catalog::Mechanism;
 use monmux::cli::Exit;
-use monmux::config::Config;
+use monmux::config::{Config, ConfigError};
 use monmux::refusal::REDACTION_MASK;
 use serde_json::Value;
 
-use crate::world::{FOOTER, World, relative_home_config, supported, tool_failure, unknown};
+use crate::world::{
+    FOOTER, World, relative_home_config, supported, tool_failure, unapplied_fallback_config,
+    unknown,
+};
 
 /// The tested LG under another connector, with another serial.
 fn other() -> Display {
@@ -235,9 +238,16 @@ fn a_broken_configuration_starts_nothing() {
 /// `error.kind` `config` in JSON.
 #[test]
 fn a_pin_left_under_a_relative_configuration_home_starts_nothing() {
+    for broken_with in [relative_home_config, unapplied_fallback_config] {
+        a_relative_configuration_home_starts_nothing(broken_with);
+    }
+}
+
+/// A HOME fallback 0.x never applied is refused the same way: exit 1, nothing started, `config`.
+fn a_relative_configuration_home_starts_nothing(broken_with: fn() -> ConfigError) {
     let mut world = World::lg();
     world.config_broken = true;
-    world.broken_with = relative_home_config;
+    world.broken_with = broken_with;
     let ran = world.run(&["switch", "usb-c"]);
     assert_eq!(ran.exit, Exit::Failed);
     assert!(

@@ -269,19 +269,84 @@ fn the_absolute_form_the_message_prints_reads_the_pin() {
     }
 }
 
-/// With nothing at the 0.x location, a relative `XDG_CONFIG_HOME` is ignored as the XDG
-/// specification says, and the file under `HOME` is read.
+/// With nothing at the 0.x location and nothing at the `HOME` fallback, a relative
+/// `XDG_CONFIG_HOME` is ignored as the XDG specification says: 1.0, like 0.x, reads no
+/// configuration. With `HOME` relative too, 1.0 has no home at all and adopts nothing.
 #[test]
-fn a_relative_xdg_config_home_with_no_file_there_is_ignored() {
+fn a_relative_xdg_config_home_with_no_file_anywhere_is_ignored() {
     let working = tempfile::tempdir().unwrap();
     let home = tempfile::tempdir().unwrap();
     let home_text = home.path().to_string_lossy().into_owned();
-    pinned(&home.path().join(".config/monmux/config.yaml"));
     let loaded = load(
         env(&[("XDG_CONFIG_HOME", "xdg"), ("HOME", &home_text)]),
         working.path(),
     );
-    assert_eq!(loaded.unwrap().serial.as_deref(), Some("TESTSERIAL01"));
+    assert_eq!(loaded.ok(), Some(Config::default()));
+    pinned(&working.path().join("home/.config/monmux/config.yaml"));
+    assert!(matches!(
+        load(
+            env(&[("XDG_CONFIG_HOME", "xdg"), ("HOME", "home")]),
+            working.path()
+        ),
+        Err(ConfigError::NoHome)
+    ));
+}
+
+/// 0.x read no configuration through a relative `XDG_CONFIG_HOME` with nothing under it; 1.0
+/// would fall back to `$HOME/.config` and adopt a file 0.x never applied, whose tool paths choose
+/// which executable runs. That takes an explicit choice, and the two the message prints both read
+/// the file.
+#[test]
+fn a_home_fallback_0x_never_read_is_refused() {
+    let working = tempfile::tempdir().unwrap();
+    let home = tempfile::tempdir().unwrap();
+    let home_text = home.path().to_string_lossy().into_owned();
+    let fallback = home.path().join(".config/monmux/config.yaml");
+    pinned(&fallback);
+    let error = load(
+        env(&[("XDG_CONFIG_HOME", "./xdg/"), ("HOME", &home_text)]),
+        working.path(),
+    )
+    .unwrap_err();
+    let ConfigError::UnappliedFallback {
+        file,
+        fallback: found,
+        fallback_home,
+        ..
+    } = &error
+    else {
+        panic!("{error}");
+    };
+    assert_eq!(file, &working.path().join("xdg/monmux/config.yaml"));
+    assert_eq!(found, &fallback);
+    assert_eq!(fallback_home, &home.path().join(".config"));
+    let message = error.to_string();
+    for part in [
+        "XDG_CONFIG_HOME is the relative path ./xdg/, which monmux 1.0 ignores".to_owned(),
+        format!("because {} does not exist", file.display()),
+        format!("but 1.0 would read {} instead", fallback.display()),
+        format!(
+            "set XDG_CONFIG_HOME to {} or unset it",
+            home.path().join(".config").display()
+        ),
+    ] {
+        assert!(message.contains(&part), "{part:?} not in {message}");
+    }
+    let home_config = fallback_home.to_string_lossy().into_owned();
+    for pairs in [
+        vec![
+            ("XDG_CONFIG_HOME", home_config.as_str()),
+            ("HOME", home_text.as_str()),
+        ],
+        vec![("HOME", home_text.as_str())],
+    ] {
+        let loaded = load(env(&pairs), working.path());
+        assert_eq!(
+            loaded.unwrap().serial.as_deref(),
+            Some("TESTSERIAL01"),
+            "{pairs:?}"
+        );
+    }
 }
 
 /// 0.x fell back to `$HOME/.config` with a relative `HOME` as given too.

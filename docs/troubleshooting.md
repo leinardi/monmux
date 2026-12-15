@@ -260,6 +260,16 @@ pin dropped without a word. Use one of the two paths the message prints: setting
 any other absolute path reads a different file and drops the pin all the same. See
 [configuration.md](configuration.md).
 
+With nothing under the relative value, the file 1.0 would fall back to is refused instead, because
+0.x never read it:
+
+```text
+Error: XDG_CONFIG_HOME is the relative path xdg, which monmux 1.0 ignores; monmux 0.x read no configuration through it, because /home/me/xdg/monmux/config.yaml does not exist, but 1.0 would read /home/me/.config/monmux/config.yaml instead, a file 0.x never applied. To use that file, set XDG_CONFIG_HOME to /home/me/.config or unset it; to keep reading no configuration, as 0.x did, move that file away
+```
+
+Its `ddcutil_path` or `m1ddc_path` would choose which tool monmux runs, so adopting it is your
+call: set or unset `XDG_CONFIG_HOME` as the message says, or move the file away.
+
 ## Exit code 64
 
 The command line was rejected before monmux opened anything: no configuration file, no backend, no

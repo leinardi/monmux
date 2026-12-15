@@ -156,7 +156,12 @@ things changed in how it is read:
   resolved from the directory monmux runs in, or move the file to the location 1.0 reads; the
   message prints both paths. An unrelated absolute path is not a fix: monmux would read another
   file, and the pin would still be dropped. Paths are cleaned lexically, as 0.x cleaned them, so
-  `..` after a symbolic link cancels the name rather than following the link.
+  `..` after a symbolic link cancels the name rather than following the link. The other way round
+  is refused too: with a relative `XDG_CONFIG_HOME` and nothing under it, 0.x read no
+  configuration, so a `~/.config/monmux/config.yaml` that 1.0 would fall back to is one 0.x never
+  applied, and its tool paths would choose which executable runs. Set `XDG_CONFIG_HOME` to the
+  absolute `~/.config` the message prints, or unset it, to adopt it; move it away to keep reading
+  none.
 
 ## Packages and install
 
