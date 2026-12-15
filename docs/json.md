@@ -197,7 +197,9 @@ was looked up; an input name that does not parse is described, not repeated.
 that does not parse. When the parser rejects the command line, nothing it read is trusted, so
 `--json` counts only as a standalone token before `--` and outside the value position of a flag that
 takes one (`--serial X`, `--serial=X`, `--unsafe-model X`). A rejected command line where `--json`
-does not count that way gets prose on stderr instead, still with exit `64`.
+does not count that way gets prose on stderr instead, still with exit `64`, and so does one where no
+command with a JSON mode was recognised (`monmux --json --nonesuch`, an unknown command, or
+`doctor`): stdout stays empty.
 
 A client therefore reads the exit code first: `64` with nothing parsable on stdout is a usage error
 whose text is on stderr, and never a refusal; `1` with nothing parsable on stdout is a failure to

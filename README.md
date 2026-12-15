@@ -130,8 +130,9 @@ gh attestation verify monmux_*_linux_amd64.tar.gz \
 
 ### From source
 
-With the Rust toolchain [rustup](https://rustup.rs/) installs from `rust-toolchain.toml`, and GNU
-make:
+With the Rust toolchain [rustup](https://rustup.rs/) installs from `rust-toolchain.toml`, GNU
+make, and a C linker (`cc`, for example from `build-essential` on Debian and Ubuntu, or the Xcode
+Command Line Tools on macOS), which `make rust-dist` uses to link `dist/monmux`:
 
 ```sh
 git clone https://github.com/leinardi/monmux.git
