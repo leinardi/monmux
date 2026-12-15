@@ -19,7 +19,7 @@ use std::path::{Path, PathBuf};
 
 use config_layer::yaml::{self, Booleans};
 
-use super::{Config, ConfigError, FILE_NAME, from_map, load, load_from, path};
+use super::{Config, ConfigError, FILE_NAME, clean, from_map, load, load_from, path};
 
 fn parse(text: &str) -> Result<Config, Vec<String>> {
     from_map(&yaml::parse(text, Booleans::AnyCase).unwrap_or_else(|error| panic!("{error}")))
@@ -228,9 +228,44 @@ fn a_file_left_under_a_relative_xdg_config_home_is_refused() {
             .join("xdg/monmux/config.yaml")
             .display()
             .to_string(),
-        "set XDG_CONFIG_HOME to an absolute path",
+        &format!(
+            "Set XDG_CONFIG_HOME to {}, the absolute form of its value",
+            working.path().join("xdg").display()
+        ),
+        &format!(
+            "or move the file to {}",
+            home.path().join(".config/monmux/config.yaml").display()
+        ),
     ] {
         assert!(message.contains(part), "{part:?} not in {message}");
+    }
+}
+
+/// The advice works: the variable set to the absolute form the message prints reads the very file
+/// 0.x read, pin included. An unrelated absolute path would read another, absent file.
+#[test]
+fn the_absolute_form_the_message_prints_reads_the_pin() {
+    let working = tempfile::tempdir().unwrap();
+    pinned(&working.path().join("cfg/monmux/config.yaml"));
+    for (variable, value) in [("XDG_CONFIG_HOME", "./a/../cfg"), ("HOME", "x/..")] {
+        if variable == "HOME" {
+            pinned(&working.path().join(".config/monmux/config.yaml"));
+        }
+        let error = load(env(&[(variable, value)]), working.path()).unwrap_err();
+        let ConfigError::RelativeHome { absolute, .. } = &error else {
+            panic!("{error}");
+        };
+        assert!(
+            error.to_string().contains(&absolute.display().to_string()),
+            "{error}"
+        );
+        let absolute_text = absolute.to_string_lossy().into_owned();
+        let loaded = load(env(&[(variable, &absolute_text)]), working.path());
+        assert_eq!(
+            loaded.unwrap().serial.as_deref(),
+            Some("TESTSERIAL01"),
+            "{variable}={absolute_text}"
+        );
     }
 }
 
@@ -269,7 +304,10 @@ fn a_file_left_under_a_relative_home_is_refused() {
     );
     for part in [
         "HOME is the relative path home",
-        "set HOME to an absolute path",
+        &format!(
+            "Set HOME to {}, the absolute form",
+            working.path().join("home").display()
+        ),
         "with an absolute XDG_CONFIG_HOME",
     ] {
         assert!(message.contains(part), "{part:?} not in {message}");
@@ -309,5 +347,116 @@ fn a_relative_xdg_config_home_naming_the_same_file_is_read() {
         env(&[("XDG_CONFIG_HOME", ".config"), ("HOME", &home_text)]),
         home.path(),
     );
+    assert_eq!(loaded.unwrap().serial.as_deref(), Some("TESTSERIAL01"));
+}
+
+/// Go's `filepath.Clean` cases, as its documentation lists them, on Unix paths.
+#[test]
+fn clean_is_go_filepath_clean() {
+    for (raw, want) in [
+        ("", "."),
+        (".", "."),
+        ("a/../b", "b"),
+        ("a/./b", "a/b"),
+        ("a//b", "a/b"),
+        ("a/b/", "a/b"),
+        ("a/..", "."),
+        ("..", ".."),
+        ("../a", "../a"),
+        ("../../a/../b", "../../b"),
+        ("./../a", "../a"),
+        ("/../x", "/x"),
+        ("/..", "/"),
+        ("/", "/"),
+        ("//a//b/./c/..", "/a/b"),
+        ("/a/link/../x", "/a/x"),
+    ] {
+        assert_eq!(clean(Path::new(raw)), Path::new(want), "{raw:?}");
+    }
+}
+
+/// The 0.x path is cleaned before it is looked for, as Go's `filepath.Join` cleaned it: through
+/// `missing/../cfg` 0.x read `cfg/monmux/config.yaml` even with no `missing` directory, which
+/// the filesystem would refuse to walk through.
+#[test]
+fn a_file_left_under_a_relative_value_with_dot_dot_is_refused() {
+    let working = tempfile::tempdir().unwrap();
+    let home = tempfile::tempdir().unwrap();
+    let home_text = home.path().to_string_lossy().into_owned();
+    pinned(&working.path().join("cfg/monmux/config.yaml"));
+    pinned(&working.path().join("home/.config/monmux/config.yaml"));
+    let up = format!(
+        "../{}/cfg",
+        working.path().file_name().unwrap().to_string_lossy()
+    );
+    for (pairs, file, absolute) in [
+        (
+            vec![
+                ("XDG_CONFIG_HOME", up.as_str()),
+                ("HOME", home_text.as_str()),
+            ],
+            "cfg/monmux/config.yaml",
+            "cfg",
+        ),
+        (
+            vec![
+                ("XDG_CONFIG_HOME", "missing/../cfg"),
+                ("HOME", home_text.as_str()),
+            ],
+            "cfg/monmux/config.yaml",
+            "cfg",
+        ),
+        (
+            vec![("HOME", "missing/./../home/")],
+            "home/.config/monmux/config.yaml",
+            "home",
+        ),
+    ] {
+        let error = load(env(&pairs), working.path()).unwrap_err();
+        let ConfigError::RelativeHome {
+            file: found,
+            absolute: printed,
+            ..
+        } = &error
+        else {
+            panic!("{pairs:?}: {error}");
+        };
+        assert_eq!(found, &working.path().join(file), "{pairs:?}");
+        assert_eq!(printed, &working.path().join(absolute), "{pairs:?}");
+    }
+}
+
+/// An absolute home is cleaned lexically too, so 1.0 reads the file 0.x read.
+#[test]
+fn an_absolute_home_is_cleaned_lexically() {
+    let want = |file: &str| Some(PathBuf::from(file));
+    assert_eq!(
+        path(env(&[("XDG_CONFIG_HOME", "/xdg/a/../b/./")])).ok(),
+        want("/xdg/b/monmux/config.yaml")
+    );
+    assert_eq!(
+        path(env(&[("HOME", "//home/user/../other")])).ok(),
+        want("/home/other/.config/monmux/config.yaml")
+    );
+}
+
+/// Lexically, not through the filesystem: `<x>/link/../y` is `<x>/y`, where the filesystem would
+/// follow `link` and look under its target's parent instead.
+#[cfg(unix)]
+#[test]
+fn a_symbolic_link_before_dot_dot_is_not_followed() {
+    let root = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(root.path().join("x")).unwrap();
+    std::fs::create_dir_all(root.path().join("elsewhere/deep")).unwrap();
+    std::os::unix::fs::symlink(
+        root.path().join("elsewhere/deep"),
+        root.path().join("x/link"),
+    )
+    .unwrap();
+    pinned(&root.path().join("x/y/monmux/config.yaml"));
+    let xdg = root.path().join("x/link/../y");
+    let xdg_text = xdg.to_string_lossy().into_owned();
+    let working = tempfile::tempdir().unwrap();
+    let loaded = load(env(&[("XDG_CONFIG_HOME", &xdg_text)]), working.path());
     assert_eq!(loaded.unwrap().serial.as_deref(), Some("TESTSERIAL01"));
 }

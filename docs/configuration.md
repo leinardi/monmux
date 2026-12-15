@@ -26,8 +26,15 @@ to remember two. A relative `XDG_CONFIG_HOME` or `HOME` is ignored, as the XDG s
 monmux 0.x did not ignore one: it used a relative `XDG_CONFIG_HOME` (or, with that unset, a
 relative `HOME`) as given, from the directory monmux was started in. So that a serial pin written
 there is not silently dropped, a file left where 0.x would have read it is an error (exit 1) that
-names the variable: move the file to the location above, or set the variable to an absolute path.
-With no file there, the relative value is simply ignored.
+names the variable. The fix is one of the two the message prints: set the variable to the absolute
+form of its relative value, resolved from the directory monmux runs in (`XDG_CONFIG_HOME=xdg` run
+from `/home/me` becomes `/home/me/xdg`), or move the file to the location 1.0 reads. Any other
+absolute path would make monmux read a different file and drop the pin just the same. With no file
+there, the relative value is simply ignored.
+
+Both locations are cleaned lexically, as 0.x cleaned them: `.` and repeated separators go, and
+`a/..` cancels out without looking at the filesystem, so `/home/me/link/../cfg` is
+`/home/me/cfg` even when `link` is a symbolic link.
 
 ```yaml
 serial: ABC123456789
