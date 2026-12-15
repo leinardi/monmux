@@ -347,7 +347,11 @@ version parses too, as a prerelease of the last tag (`1.0.0-4-gabc123def456` sor
 though it is a build made after that tag: a client recognises the `-<count>-g<hex>` suffix and
 compares the version before it. Treating an unparsable one (`dev`) as acceptable is the right
 default — a binary that answers `version --json` with `schemaVersion` at all has this contract by
-construction — while a parsable one below the minimum is not.
+construction — while a parsable one below the minimum is not. `schemaVersion` decides the contract,
+not the version: a source build made before the `v1.0.0` tag existed describes itself from the
+last 0.x tag (`0.10.0-4-gabc123def456`) yet answers with `schemaVersion: 1`, and is a 1.0 build.
+A client gates on `schemaVersion` first, and on a minimum version only among documents that
+carry it.
 
 A 0.x monmux answers without `schemaVersion`, with a `version` that starts with `v`; an older one
 that does not know `--json` answers with an error on stderr and exit `1`. Either is how a client

@@ -136,7 +136,8 @@ make:
 ```sh
 git clone https://github.com/leinardi/monmux.git
 cd monmux
-make rust-dist        # writes dist/monmux, stamped with the version git describe gives
+make rust-dist        # on macOS: gmake rust-dist (brew install make); the system make is too old
+mkdir -p ~/.local/bin
 install -m 0755 dist/monmux ~/.local/bin/monmux   # or any other directory on your PATH
 ```
 
