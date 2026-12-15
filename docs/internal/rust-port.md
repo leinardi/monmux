@@ -733,9 +733,16 @@ The leaves (phase 3):
   value exists (`<XDG_CONFIG_HOME>/monmux/config.yaml`, or `<HOME>/.config/monmux/config.yaml`
   when `XDG_CONFIG_HOME` is empty or unset, as Go chose) and is not the file 1.0 reads anyway,
   `config::load` fails with `ConfigError::RelativeHome` (exit 1, JSON `error.kind` `config`)
-  naming the variable and telling the user to move the file or make the variable absolute.
-  Otherwise a serial pin there would be dropped and a switch 0.x refused could write to another
-  monitor. The working directory is a parameter, set by the binary's wiring, so the library still
+  naming the variable and printing both fixes: the variable's value made absolute against the
+  working directory, which makes 1.0 read that same file, or the file 1.0 reads instead. "Any
+  absolute path" would not do: it reads another, absent file and drops the pin all the same.
+  Skipping the file silently would drop its serial pin, and a switch 0.x refused could write to
+  another monitor.
+  Both the 0.x location and the active one are cleaned lexically by `config::clean`, Go's
+  `filepath.Clean` on Unix (Go's `filepath.Join` cleaned what it joined): `missing/../cfg` is
+  `cfg` even when `missing` does not exist, and `/a/link/../x` is `/a/x` whatever `link` points
+  at, never what `canonicalize` would make of it. So 1.0 reads exactly the file 0.x read.
+  The working directory is a parameter, set by the binary's wiring, so the library still
   reads no environment and the tests need no `chdir`.
 - **`Refusal` is matched, not unwrapped**: Go's `refusal.Is` searched an error chain; Rust code
   returns the typed `Refusal` and matches on `reason`.

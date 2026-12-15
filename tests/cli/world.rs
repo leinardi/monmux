@@ -196,6 +196,7 @@ pub fn relative_home_config() -> ConfigError {
         variable: "XDG_CONFIG_HOME",
         value: PathBuf::from("xdg"),
         file: PathBuf::from("/home/test/xdg/monmux/config.yaml"),
+        absolute: PathBuf::from("/home/test/xdg"),
         moved_to: Some(PathBuf::from("/home/test/.config/monmux/config.yaml")),
     }
 }

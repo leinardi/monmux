@@ -23,7 +23,7 @@
 //! all, which is why an unknown key is an error rather than something to ignore.
 
 use std::ffi::OsString;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 use config_layer::yaml::{self, Booleans, FileError, MissingFile};
 use config_layer::{Location, Map, Node, Origin, Raw};
@@ -65,9 +65,11 @@ pub enum ConfigError {
     #[error(
         "{variable} is the relative path {}, which monmux 1.0 ignores, but monmux 0.x read the \
          configuration file {} through it; a serial pin in that file would no longer be applied. \
-         Move the file to {}, or set {variable} to an absolute path",
+         Set {variable} to {}, the absolute form of its value from the directory monmux runs in, \
+         or move the file to {}",
         value.display(),
         file.display(),
+        absolute.display(),
         destination(moved_to.as_deref())
     )]
     RelativeHome {
@@ -75,8 +77,11 @@ pub enum ConfigError {
         variable: &'static str,
         /// The variable's relative value.
         value: PathBuf,
-        /// The file 0.x read, resolved against the working directory.
+        /// The file 0.x read, resolved against the working directory and cleaned as Go cleaned it.
         file: PathBuf,
+        /// The variable's value resolved against the working directory and cleaned: setting the
+        /// variable to it makes 1.0 read `file`. An unrelated absolute path would not.
+        absolute: PathBuf,
         /// Where 1.0 looks instead, when the variables name a location at all.
         moved_to: Option<PathBuf>,
     },
@@ -95,6 +100,9 @@ pub enum ConfigError {
 /// macOS: a user with both machines should not have to remember two. A variable that is empty or
 /// a relative path counts as unset, as the XDG specification says. `env` reads a variable.
 ///
+/// The path is cleaned lexically, as Go's `filepath.Join` cleaned the one 0.x read: `/a/link/../x`
+/// is `/a/x`, whatever `link` points at, so 1.0 reads exactly the file 0.x read.
+///
 /// # Errors
 ///
 /// [`ConfigError::NoHome`] when neither variable gives a directory.
@@ -106,8 +114,38 @@ pub fn path(env: impl Fn(&str) -> Option<OsString>) -> Result<PathBuf, ConfigErr
     };
     absolute(XDG_CONFIG_HOME)
         .or_else(|| absolute(HOME).map(|home| home.join(".config")))
-        .map(|home| home.join(DIRECTORY).join(FILE_NAME))
+        .map(|home| clean(&home.join(DIRECTORY).join(FILE_NAME)))
         .ok_or(ConfigError::NoHome)
+}
+
+/// `path` cleaned lexically, as Go's `filepath.Clean` does on Unix: repeated separators and `.`
+/// segments go, a `..` removes the segment before it, a `..` right after the root is dropped, and
+/// a relative path keeps its leading `..`s. Nothing is looked up on the filesystem, so a symbolic
+/// link is never followed. An empty result is `.`.
+fn clean(path: &Path) -> PathBuf {
+    let mut cleaned = PathBuf::new();
+    // The segments after the root, each a name or, in a relative path only, a leading `..`.
+    let mut segments: Vec<Component<'_>> = Vec::new();
+    for component in path.components() {
+        match component {
+            Component::Prefix(_) | Component::RootDir => cleaned.push(component),
+            Component::CurDir => {}
+            Component::ParentDir => {
+                if matches!(segments.last(), Some(Component::Normal(_))) {
+                    segments.pop();
+                } else if !cleaned.has_root() {
+                    segments.push(component);
+                }
+            }
+            Component::Normal(_) => segments.push(component),
+        }
+    }
+    cleaned.extend(segments);
+    if cleaned.as_os_str().is_empty() {
+        PathBuf::from(".")
+    } else {
+        cleaned
+    }
 }
 
 /// Reads the configuration from where [`path`] looks for it, after making sure no file is left
@@ -131,7 +169,8 @@ pub fn load(
 ) -> Result<Config, ConfigError> {
     let found = path(&env);
     if let Some((variable, value, relative)) = relative_home(&env) {
-        let file = working_directory.join(relative);
+        let file = clean(&working_directory.join(relative));
+        let absolute = clean(&working_directory.join(&value));
         // An error other than "not there" is not proof of absence: 0.x would have failed to read
         // the file too, so it is refused.
         let present = !matches!(file.try_exists(), Ok(false));
@@ -141,6 +180,7 @@ pub fn load(
                 variable,
                 value,
                 file,
+                absolute,
                 moved_to,
             });
         }
@@ -149,7 +189,8 @@ pub fn load(
 }
 
 /// The configuration home 0.x used when it was a relative path: the variable, its value and the
-/// file 0.x read under it, relative. `None` when 0.x used an absolute home or none.
+/// file 0.x read under it, relative and cleaned as Go's `filepath.Join` cleaned it. `None` when
+/// 0.x used an absolute home or none.
 fn relative_home(
     env: impl Fn(&str) -> Option<OsString>,
 ) -> Option<(&'static str, PathBuf, PathBuf)> {
@@ -164,7 +205,13 @@ fn relative_home(
         let value = set(HOME)?;
         (HOME, value.clone(), value.join(".config"))
     };
-    (!value.is_absolute()).then(|| (variable, value, home.join(DIRECTORY).join(FILE_NAME)))
+    (!value.is_absolute()).then(|| {
+        (
+            variable,
+            value,
+            clean(&home.join(DIRECTORY).join(FILE_NAME)),
+        )
+    })
 }
 
 /// Whether `file` is the file 1.0 reads anyway, as when the working directory is `HOME` and

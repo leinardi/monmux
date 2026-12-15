@@ -152,9 +152,11 @@ things changed in how it is read:
 - **A relative `XDG_CONFIG_HOME` or `HOME` is ignored**, as the XDG specification says, where 0.x
   joined it as given, from the working directory. A configuration file left where 0.x read it
   through a relative value is refused (exit 1, `error.kind` `config`), not skipped: its serial
-  pin would otherwise be dropped without a word. Move it to `$XDG_CONFIG_HOME/monmux/config.yaml`
-  with an absolute `XDG_CONFIG_HOME`, or `~/.config/monmux/config.yaml`, or set the variable to an
-  absolute path.
+  pin would otherwise be dropped without a word. Set the variable to the absolute form of its value,
+  resolved from the directory monmux runs in, or move the file to the location 1.0 reads; the
+  message prints both paths. An unrelated absolute path is not a fix: monmux would read another
+  file, and the pin would still be dropped. Paths are cleaned lexically, as 0.x cleaned them, so
+  `..` after a symbolic link cancels the name rather than following the link.
 
 ## Packages and install
 
