@@ -207,6 +207,7 @@ pub fn unapplied_fallback_config() -> ConfigError {
         value: PathBuf::from("xdg"),
         file: PathBuf::from("/home/test/xdg/monmux/config.yaml"),
         fallback: PathBuf::from("/home/test/.config/monmux/config.yaml"),
+        absolute: PathBuf::from("/home/test/xdg"),
         fallback_home: PathBuf::from("/home/test/.config"),
     }
 }

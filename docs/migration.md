@@ -153,15 +153,20 @@ things changed in how it is read:
   joined it as given, from the working directory. A configuration file left where 0.x read it
   through a relative value is refused (exit 1, `error.kind` `config`), not skipped: its serial
   pin would otherwise be dropped without a word. Set the variable to the absolute form of its value,
-  resolved from the directory monmux runs in, or move the file to the location 1.0 reads; the
-  message prints both paths. An unrelated absolute path is not a fix: monmux would read another
-  file, and the pin would still be dropped. Paths are cleaned lexically, as 0.x cleaned them, so
+  resolved from the directory monmux runs in, which the message prints, and leave the file where
+  it is: 0.x and 1.0 then both read it, so a launcher still on 0.x, or a rollback, keeps the pin.
+  Do not move the file. An unrelated absolute path is not a fix: monmux would read another file,
+  and the pin would still be dropped. Paths are cleaned lexically, as 0.x cleaned them, so
   `..` after a symbolic link cancels the name rather than following the link. The other way round
   is refused too: with a relative `XDG_CONFIG_HOME` and nothing under it, 0.x read no
   configuration, so a `~/.config/monmux/config.yaml` that 1.0 would fall back to is one 0.x never
   applied, and its tool paths would choose which executable runs. Set `XDG_CONFIG_HOME` to the
-  absolute `~/.config` the message prints, or unset it, to adopt it; move it away to keep reading
-  none.
+  absolute form of its value, which the message prints, to keep reading none, as 0.x did; set it to
+  the absolute `~/.config` the message prints, or unset it, to adopt the file. Leave the file where
+  it is: 0.x started without the relative value reads it.
+- **A configured `ddcutil_path` or `m1ddc_path`, and a PATH entry, are cleaned lexically** before
+  their symbolic links are followed, as 0.x's `filepath.Abs` and `exec.LookPath` cleaned them, so
+  `/opt/x/link/../bin/ddcutil` runs `/opt/x/bin/ddcutil`, the same executable 0.x ran.
 
 ## Packages and install
 

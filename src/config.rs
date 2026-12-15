@@ -23,10 +23,12 @@
 //! all, which is why an unknown key is an error rather than something to ignore.
 
 use std::ffi::OsString;
-use std::path::{Component, Path, PathBuf};
+use std::path::{Path, PathBuf};
 
 use config_layer::yaml::{self, Booleans, FileError, MissingFile};
 use config_layer::{Location, Map, Node, Origin, Raw};
+
+use crate::lexical::clean;
 
 /// The environment variable that relocates the configuration home.
 pub const XDG_CONFIG_HOME: &str = "XDG_CONFIG_HOME";
@@ -66,11 +68,10 @@ pub enum ConfigError {
         "{variable} is the relative path {}, which monmux 1.0 ignores, but monmux 0.x read the \
          configuration file {} through it; a serial pin in that file would no longer be applied. \
          Set {variable} to {}, the absolute form of its value from the directory monmux runs in, \
-         or move the file to {}",
+         and leave the file where it is, so that 0.x, started either way, reads it too",
         value.display(),
         file.display(),
-        absolute.display(),
-        destination(moved_to.as_deref())
+        absolute.display()
     )]
     RelativeHome {
         /// `XDG_CONFIG_HOME` or `HOME`.
@@ -82,7 +83,9 @@ pub enum ConfigError {
         /// The variable's value resolved against the working directory and cleaned: setting the
         /// variable to it makes 1.0 read `file`. An unrelated absolute path would not.
         absolute: PathBuf,
-        /// Where 1.0 looks instead, when the variables name a location at all.
+        /// Where 1.0 looks instead, when the variables name a location at all. Not offered as a
+        /// place to move the file to: 0.x, started with the variable unchanged, would then read
+        /// nothing.
         moved_to: Option<PathBuf>,
     },
     /// `XDG_CONFIG_HOME` is a non-empty relative path with no configuration file under it, so
@@ -92,11 +95,13 @@ pub enum ConfigError {
     #[error(
         "{XDG_CONFIG_HOME} is the relative path {}, which monmux 1.0 ignores; monmux 0.x read no \
          configuration through it, because {} does not exist, but 1.0 would read {} instead, a \
-         file 0.x never applied. To use that file, set {XDG_CONFIG_HOME} to {} or unset it; to \
-         keep reading no configuration, as 0.x did, move that file away",
+         file 0.x never applied. To keep reading no configuration, as 0.x did, set \
+         {XDG_CONFIG_HOME} to {}, the absolute form of its value from the directory monmux runs \
+         in; to use that file, set {XDG_CONFIG_HOME} to {} or unset it",
         value.display(),
         file.display(),
         fallback.display(),
+        absolute.display(),
         fallback_home.display()
     )]
     UnappliedFallback {
@@ -104,8 +109,12 @@ pub enum ConfigError {
         value: PathBuf,
         /// The file 0.x looked for, resolved against the working directory and cleaned; absent.
         file: PathBuf,
-        /// The file 1.0 would read instead, under `HOME`.
+        /// The file 1.0 would read instead, under `HOME`. Never offered for moving away: 0.x,
+        /// started without the relative value, reads it.
         fallback: PathBuf,
+        /// The variable's value resolved against the working directory and cleaned: setting the
+        /// variable to it reads no configuration in 1.0, as the relative value did in 0.x.
+        absolute: PathBuf,
         /// The absolute configuration home holding `fallback`: setting `XDG_CONFIG_HOME` to it
         /// adopts the file explicitly.
         fallback_home: PathBuf,
@@ -141,36 +150,6 @@ pub fn path(env: impl Fn(&str) -> Option<OsString>) -> Result<PathBuf, ConfigErr
         .or_else(|| absolute(HOME).map(|home| home.join(".config")))
         .map(|home| clean(&home.join(DIRECTORY).join(FILE_NAME)))
         .ok_or(ConfigError::NoHome)
-}
-
-/// `path` cleaned lexically, as Go's `filepath.Clean` does on Unix: repeated separators and `.`
-/// segments go, a `..` removes the segment before it, a `..` right after the root is dropped, and
-/// a relative path keeps its leading `..`s. Nothing is looked up on the filesystem, so a symbolic
-/// link is never followed. An empty result is `.`.
-fn clean(path: &Path) -> PathBuf {
-    let mut cleaned = PathBuf::new();
-    // The segments after the root, each a name or, in a relative path only, a leading `..`.
-    let mut segments: Vec<Component<'_>> = Vec::new();
-    for component in path.components() {
-        match component {
-            Component::Prefix(_) | Component::RootDir => cleaned.push(component),
-            Component::CurDir => {}
-            Component::ParentDir => {
-                if matches!(segments.last(), Some(Component::Normal(_))) {
-                    segments.pop();
-                } else if !cleaned.has_root() {
-                    segments.push(component);
-                }
-            }
-            Component::Normal(_) => segments.push(component),
-        }
-    }
-    cleaned.extend(segments);
-    if cleaned.as_os_str().is_empty() {
-        PathBuf::from(".")
-    } else {
-        cleaned
-    }
 }
 
 /// Reads the configuration from where [`path`] looks for it, after making sure no file is left
@@ -231,6 +210,7 @@ pub fn load(
                 value,
                 file,
                 fallback,
+                absolute,
                 fallback_home,
             });
         }
@@ -273,14 +253,6 @@ fn same_file(file: &Path, moved_to: Option<&Path>) -> bool {
             (Ok(left), Ok(right)) if left == right
         )
     })
-}
-
-/// Where the message tells the user to move a file left at the 0.x location.
-fn destination(moved_to: Option<&Path>) -> String {
-    moved_to.map_or_else(
-        || format!("$XDG_CONFIG_HOME/{DIRECTORY}/{FILE_NAME} with an absolute {XDG_CONFIG_HOME}"),
-        |moved_to| moved_to.display().to_string(),
-    )
 }
 
 /// Reads the configuration at `path`. No file is the normal case, not an error: monmux works

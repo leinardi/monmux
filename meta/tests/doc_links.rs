@@ -44,7 +44,9 @@ static LINK_IN_HEADING: LazyLock<Regex> = LazyLock::new(|| pattern(r"!?\[([^\]]*
 static HTML_TAG: LazyLock<Regex> = LazyLock::new(|| pattern(r"<[^>]+>"));
 static EDGE_UNDERLINE: LazyLock<Regex> =
     LazyLock::new(|| pattern(r"(^|[^\p{L}\p{N}])_+|_+([^\p{L}\p{N}]|$)"));
-static MARK: LazyLock<Regex> = LazyLock::new(|| pattern(r"^\p{M}$"));
+/// A combining mark or connector punctuation (`_`, U+203F UNDERTIE, ...): kept, as GitHub and Go's
+/// `unicode.Pc` keep them.
+static MARK_OR_CONNECTOR: LazyLock<Regex> = LazyLock::new(|| pattern(r"^[\p{M}\p{Pc}]$"));
 static URI_SCHEME: LazyLock<Regex> = LazyLock::new(|| pattern(r"^[a-zA-Z][a-zA-Z0-9+.-]*:"));
 
 /// Directories that hold no Markdown the project authors: git's own, build output, and local tool
@@ -114,8 +116,8 @@ fn anchors(content: &str) -> BTreeSet<String> {
 }
 
 /// The anchor GitHub generates for a heading: the rendered text, lower-cased, with everything but
-/// letters, combining marks, numbers, underscores, spaces and hyphens removed, and each space
-/// turned into a hyphen.
+/// letters, combining marks, numbers, connector punctuation (the underscore among it), spaces and
+/// hyphens removed, and each space turned into a hyphen.
 fn slug(heading: &str) -> String {
     render_text(heading)
         .to_lowercase()
@@ -123,7 +125,10 @@ fn slug(heading: &str) -> String {
         .filter_map(|character| match character {
             ' ' => Some('-'),
             '-' | '_' => Some(character),
-            other if other.is_alphanumeric() || MARK.is_match(other.encode_utf8(&mut [0; 4])) => {
+            other
+                if other.is_alphanumeric()
+                    || MARK_OR_CONNECTOR.is_match(other.encode_utf8(&mut [0; 4])) =>
+            {
                 Some(other)
             }
             _ => None,
@@ -374,6 +379,7 @@ fn headings_slug_as_github_does() {
         ("[Linked](other.md) heading", "linked-heading"),
         ("Ünïcode Lëtters Stay", "ünïcode-lëtters-stay"),
         ("Cafe\u{301} Decomposed", "cafe\u{301}-decomposed"),
+        ("A\u{203F}B", "a\u{203F}b"),
     ] {
         assert_eq!(slug(heading), want, "{heading:?}");
     }

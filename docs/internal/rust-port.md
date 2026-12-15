@@ -733,22 +733,30 @@ The leaves (phase 3):
   value exists (`<XDG_CONFIG_HOME>/monmux/config.yaml`, or `<HOME>/.config/monmux/config.yaml`
   when `XDG_CONFIG_HOME` is empty or unset, as Go chose) and is not the file 1.0 reads anyway,
   `config::load` fails with `ConfigError::RelativeHome` (exit 1, JSON `error.kind` `config`)
-  naming the variable and printing both fixes: the variable's value made absolute against the
-  working directory, which makes 1.0 read that same file, or the file 1.0 reads instead. "Any
-  absolute path" would not do: it reads another, absent file and drops the pin all the same.
+  naming the variable and printing the fix: the variable's value made absolute against the working
+  directory, which makes 1.0 read that same file, with the file left where it is. Moving it is not
+  offered, since 0.x started by an unchanged launcher, or after a rollback, would then read
+  nothing; "any absolute path" would not do either: it reads another, absent file and drops the
+  pin all the same.
   Skipping the file silently would drop its serial pin, and a switch 0.x refused could write to
   another monitor. The reverse is refused with `ConfigError::UnappliedFallback`: a non-empty
   relative `XDG_CONFIG_HOME` with no file under it made Go read no configuration, while 1.0 falls
   back to `$HOME/.config/monmux/config.yaml`; when that file exists, Go never applied it, and its
   `ddcutil_path`/`m1ddc_path` would pick the executable preflight and enumeration run. The error
-  names both paths and the explicit adoption (`XDG_CONFIG_HOME` set to the absolute
-  `$HOME/.config`, or unset). With no fallback file, both read nothing and nothing is refused. A
+  names both paths, how to keep reading nothing (`XDG_CONFIG_HOME` set to the absolute form of its
+  value) and the explicit adoption (set to the absolute `$HOME/.config`, or unset), and never
+  suggests moving the fallback, which 0.x started without the relative value reads. With no
+  fallback file, both read nothing and nothing is refused (with `HOME` unset or relative too, 1.0
+  has no home and fails with `NoHome`). A
   relative `HOME` cannot adopt anything: Go used it only with `XDG_CONFIG_HOME` empty or unset,
   where 1.0 has no absolute home and fails with `NoHome`.
-  Both the 0.x location and the active one are cleaned lexically by `config::clean`, Go's
+  Both the 0.x location and the active one are cleaned lexically by `lexical::clean`, Go's
   `filepath.Clean` on Unix (Go's `filepath.Join` cleaned what it joined): `missing/../cfg` is
   `cfg` even when `missing` does not exist, and `/a/link/../x` is `/a/x` whatever `link` points
   at, never what `canonicalize` would make of it. So 1.0 reads exactly the file 0.x read.
+  `resolve_tool` cleans a configured tool path and a PATH match with the same helper before
+  `canonicalize`, as Go's `filepath.Abs` (and `exec.LookPath`'s `filepath.Join`) cleaned before
+  `filepath.EvalSymlinks`: `/opt/x/link/../bin/ddcutil` runs `/opt/x/bin/ddcutil`, as 0.x did.
   The working directory is a parameter, set by the binary's wiring, so the library still
   reads no environment and the tests need no `chdir`.
 - **`Refusal` is matched, not unwrapped**: Go's `refusal.Is` searched an error chain; Rust code
