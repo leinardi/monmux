@@ -150,7 +150,11 @@ things changed in how it is read:
   serial would be lost. Write `serial: "0123"`.
 - **Every problem names its key, line and column**, all of them in one message.
 - **A relative `XDG_CONFIG_HOME` or `HOME` is ignored**, as the XDG specification says, where 0.x
-  joined it as given.
+  joined it as given, from the working directory. A configuration file left where 0.x read it
+  through a relative value is refused (exit 1, `error.kind` `config`), not skipped: its serial
+  pin would otherwise be dropped without a word. Move it to `$XDG_CONFIG_HOME/monmux/config.yaml`
+  with an absolute `XDG_CONFIG_HOME`, or `~/.config/monmux/config.yaml`, or set the variable to an
+  absolute path.
 
 ## Packages and install
 

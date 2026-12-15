@@ -21,6 +21,7 @@
 
 use std::ffi::OsString;
 use std::io::{self, Write as _};
+use std::path::PathBuf;
 
 use monmux::backend::select::{self, Options};
 use monmux::cli::{self, Deps, Exit};
@@ -46,7 +47,10 @@ const BUILD: BuildInfo = buildinfo!(
 pub fn run(args: impl IntoIterator<Item = OsString>) -> Exit {
     let runner = SystemRunner;
     let env = |name: &str| std::env::var_os(name);
-    let load = || config::path(env).and_then(|path| config::load_from(&path));
+    // What a relative XDG_CONFIG_HOME or HOME resolves against, as 0.x resolved it: only to find a
+    // file 0.x read there. Without a current directory, "." leaves that to the operating system.
+    let working_directory = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
+    let load = || config::load(env, &working_directory);
     let open = |configured: &Config| {
         select::select(
             &runner,

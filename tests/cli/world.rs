@@ -190,6 +190,16 @@ pub fn broken_config() -> ConfigError {
     }
 }
 
+/// A pin left where monmux 0.x read it, through a relative `XDG_CONFIG_HOME`.
+pub fn relative_home_config() -> ConfigError {
+    ConfigError::RelativeHome {
+        variable: "XDG_CONFIG_HOME",
+        value: PathBuf::from("xdg"),
+        file: PathBuf::from("/home/test/xdg/monmux/config.yaml"),
+        moved_to: Some(PathBuf::from("/home/test/.config/monmux/config.yaml")),
+    }
+}
+
 /// One system monmux runs on.
 pub struct World {
     /// The backend.
@@ -198,6 +208,8 @@ pub struct World {
     pub config: Config,
     /// Whether the configuration file is broken instead.
     pub config_broken: bool,
+    /// How it is broken: [`broken_config`] unless a test says otherwise.
+    pub broken_with: fn() -> ConfigError,
     /// What opening the backend refuses with, instead of returning the fake.
     pub open_refusal: Option<Refusal>,
     /// The build stamps.
@@ -238,6 +250,7 @@ impl World {
             fake,
             config: Config::default(),
             config_broken: false,
+            broken_with: broken_config,
             open_refusal: None,
             build: BUILD,
         }
@@ -264,7 +277,7 @@ impl World {
     pub fn run_into(&self, args: &[&str], stdout: &mut dyn Write, stderr: &mut dyn Write) -> Exit {
         let config = || {
             if self.config_broken {
-                Err(broken_config())
+                Err((self.broken_with)())
             } else {
                 Ok(self.config.clone())
             }

@@ -93,6 +93,9 @@ jobs:
       - name: Test previous-catalog.sh
         run: bash scripts/previous-catalog.test.sh
 
+      - name: Test release-floor.sh
+        run: bash scripts/release-floor.test.sh
+
       - name: Test release-tar.sh
         run: bash scripts/release-tar.test.sh
 

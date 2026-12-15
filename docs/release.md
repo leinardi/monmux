@@ -213,6 +213,14 @@ built.
    commit that was later rewritten — derives from an older base and so fails that check; the
    failure names the out-of-history tag, and an explicit version higher than it is the way out.
 
+   **The release floor is 1.0.0.** monmux 1.0.0 is the first Rust release, and nothing below it may
+   be released from this tree: a `0.x` tag would publish the Rust binary under the Go line's
+   numbering, mark it latest and push its cask. Right after the version is resolved, before the
+   catalog notes build anything, [`scripts/release-floor.sh`](../scripts/release-floor.sh) refuses
+   a version below 1.0.0, typed (`0.11.0`) or derived by svu alike, with *"monmux 1.0.0 is the
+   first Rust release, and nothing below it may be released from this tree."* Nothing is built,
+   tagged or published. The catalog rule only raises a version, so it cannot go below the floor.
+
    **A recovery is exactly this version already sitting on `HEAD`** — not "`HEAD` carries some tag".
    The wider test would misread a release cut from a commit that is already tagged with the
    *previous* version, and would then read the catalog baseline from one release further back. Every
@@ -446,7 +454,7 @@ the release requires CI to have passed on the push of the exact commit it releas
 | Job | Runner | What it does |
 | --- | --- | --- |
 | `pre-commit-all` | ubuntu | Every pre-commit hook on every file, minus the cargo hooks, which `rust-linux` runs; fails if a hook changed or created a file. |
-| `scripts` | ubuntu | The shell tests of the licence-header script and of the release scripts (`previous-catalog.sh`, `release-tar.sh`, `release-manifest.sh`, `release-mode.sh`, `release-notes.sh`, `render-cask.sh`), in scratch repositories and directories. |
+| `scripts` | ubuntu | The shell tests of the licence-header script and of the release scripts (`previous-catalog.sh`, `release-floor.sh`, `release-tar.sh`, `release-manifest.sh`, `release-mode.sh`, `release-notes.sh`, `render-cask.sh`), in scratch repositories and directories. |
 | `rust-linux` | ubuntu | The Rust workspace: fmt, clippy, the tests (the meta-tests included), the docs and `make rust-deny`. |
 | `rust-macos` | macos | Clippy and the tests on Apple silicon, then `gmake release-darwin-binary`, the release's macOS build. |
 | `release-dist` | ubuntu | The release's packaging path: `make rust-release-binaries` and `make release-dist` with the pinned zig, cargo-zigbuild and nfpm, then a release manifest written over the result and compared back. |

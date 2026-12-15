@@ -19,7 +19,7 @@ use std::path::{Path, PathBuf};
 
 use config_layer::yaml::{self, Booleans};
 
-use super::{Config, ConfigError, FILE_NAME, from_map, load_from, path};
+use super::{Config, ConfigError, FILE_NAME, from_map, load, load_from, path};
 
 fn parse(text: &str) -> Result<Config, Vec<String>> {
     from_map(&yaml::parse(text, Booleans::AnyCase).unwrap_or_else(|error| panic!("{error}")))
@@ -187,4 +187,127 @@ fn the_file_is_read_from_the_configuration_home() {
         load_from(&file).unwrap().serial.as_deref(),
         Some("TESTSERIAL01")
     );
+}
+
+/// Writes a configuration with a serial pin at `file`, creating its directories.
+fn pinned(file: &Path) {
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    std::fs::write(file, "serial: TESTSERIAL01\n").unwrap();
+}
+
+/// 0.x read `$XDG_CONFIG_HOME/monmux/config.yaml` with a relative value as given, from the working
+/// directory. 1.0 ignores that value; a pin left there must stop the run, not be silently dropped.
+#[test]
+fn a_file_left_under_a_relative_xdg_config_home_is_refused() {
+    let working = tempfile::tempdir().unwrap();
+    let home = tempfile::tempdir().unwrap();
+    let home_text = home.path().to_string_lossy().into_owned();
+    pinned(&working.path().join("xdg/monmux/config.yaml"));
+    let error = load(
+        env(&[("XDG_CONFIG_HOME", "xdg"), ("HOME", &home_text)]),
+        working.path(),
+    )
+    .unwrap_err();
+    let ConfigError::RelativeHome {
+        variable, moved_to, ..
+    } = &error
+    else {
+        panic!("{error}");
+    };
+    assert_eq!(*variable, "XDG_CONFIG_HOME");
+    assert_eq!(
+        moved_to.as_deref(),
+        Some(home.path().join(".config/monmux/config.yaml").as_path())
+    );
+    let message = error.to_string();
+    for part in [
+        "XDG_CONFIG_HOME is the relative path xdg",
+        "monmux 1.0 ignores",
+        &working
+            .path()
+            .join("xdg/monmux/config.yaml")
+            .display()
+            .to_string(),
+        "set XDG_CONFIG_HOME to an absolute path",
+    ] {
+        assert!(message.contains(part), "{part:?} not in {message}");
+    }
+}
+
+/// With nothing at the 0.x location, a relative `XDG_CONFIG_HOME` is ignored as the XDG
+/// specification says, and the file under `HOME` is read.
+#[test]
+fn a_relative_xdg_config_home_with_no_file_there_is_ignored() {
+    let working = tempfile::tempdir().unwrap();
+    let home = tempfile::tempdir().unwrap();
+    let home_text = home.path().to_string_lossy().into_owned();
+    pinned(&home.path().join(".config/monmux/config.yaml"));
+    let loaded = load(
+        env(&[("XDG_CONFIG_HOME", "xdg"), ("HOME", &home_text)]),
+        working.path(),
+    );
+    assert_eq!(loaded.unwrap().serial.as_deref(), Some("TESTSERIAL01"));
+}
+
+/// 0.x fell back to `$HOME/.config` with a relative `HOME` as given too.
+#[test]
+fn a_file_left_under_a_relative_home_is_refused() {
+    let working = tempfile::tempdir().unwrap();
+    pinned(&working.path().join("home/.config/monmux/config.yaml"));
+    let error = load(env(&[("HOME", "home")]), working.path()).unwrap_err();
+    let message = error.to_string();
+    assert!(
+        matches!(
+            &error,
+            ConfigError::RelativeHome {
+                variable: "HOME",
+                moved_to: None,
+                ..
+            }
+        ),
+        "{message}"
+    );
+    for part in [
+        "HOME is the relative path home",
+        "set HOME to an absolute path",
+        "with an absolute XDG_CONFIG_HOME",
+    ] {
+        assert!(message.contains(part), "{part:?} not in {message}");
+    }
+}
+
+/// With nothing at the 0.x location, a relative `HOME` is ignored: no configuration home at all,
+/// as before. An absolute `XDG_CONFIG_HOME` wins over a relative `HOME` in 0.x as in 1.0, so a
+/// file under the relative `HOME` was never read and is not looked at.
+#[test]
+fn a_relative_home_with_no_file_there_is_ignored() {
+    let working = tempfile::tempdir().unwrap();
+    assert!(matches!(
+        load(env(&[("HOME", "home")]), working.path()),
+        Err(ConfigError::NoHome)
+    ));
+    let xdg = tempfile::tempdir().unwrap();
+    let xdg_text = xdg.path().to_string_lossy().into_owned();
+    pinned(&working.path().join("home/.config/monmux/config.yaml"));
+    assert_eq!(
+        load(
+            env(&[("XDG_CONFIG_HOME", &xdg_text), ("HOME", "home")]),
+            working.path()
+        )
+        .ok(),
+        Some(Config::default())
+    );
+}
+
+/// A relative value that reaches the very file 1.0 reads is no file left behind.
+#[test]
+fn a_relative_xdg_config_home_naming_the_same_file_is_read() {
+    let home = tempfile::tempdir().unwrap();
+    let home_text = home.path().to_string_lossy().into_owned();
+    pinned(&home.path().join(".config/monmux/config.yaml"));
+    let loaded = load(
+        env(&[("XDG_CONFIG_HOME", ".config"), ("HOME", &home_text)]),
+        home.path(),
+    );
+    assert_eq!(loaded.unwrap().serial.as_deref(), Some("TESTSERIAL01"));
 }
