@@ -160,7 +160,7 @@ things changed in how it is read:
 | apt and dnf, from Cloudsmith | package `monmux`, `/usr/bin/monmux` | unchanged: the same package name, path and unversioned `ddcutil` dependency |
 | Tarballs | `monmux_<version>_<os>_<arch>.tar.gz` for linux/amd64, linux/arm64, darwin/arm64 | unchanged names and platforms |
 | Verification | `checksums.txt` signed with cosign, provenance attestations | unchanged, plus a signed `release-manifest.json` ([release.md](release.md)) |
-| From source | `go install github.com/leinardi/monmux/cmd/monmux@latest` | a checkout, `make rust-dist` (`gmake` on macOS), then installing `dist/monmux` on your `PATH`: [README](../README.md#from-source) |
+| From source | `go install github.com/leinardi/monmux/cmd/monmux@latest` | a checkout, `make rust-dist` (`gmake` on macOS), then installing `dist/monmux` on your `PATH`: [README](../README.md#from-source). Remove the 0.x binary `go install` left (`rm "$(go env GOPATH)/bin/monmux"`) and check that `command -v monmux` names the new one |
 
 ## For contributors: the catalog and the build
 
