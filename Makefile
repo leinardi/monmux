@@ -51,10 +51,6 @@ ARGS ?= info
 RUST_STAMP_PREFIX := MONMUX
 RUST_RUN_BIN      := monmux
 
-# rust-deny (rust.mk): --locked, so a stale Cargo.lock fails the check instead of being resolved
-# again; make-common's default omits it.
-RUST_DENY_ARGS := --workspace --locked
-
 # rust-pin-bump (rust.mk): the rust-common pins it moves, and the doc whose current-pin line it
 # moves with them.
 RUST_PIN_URL  := https://github.com/leinardi/rust-common
@@ -63,9 +59,10 @@ RUST_PIN_DOCS := docs/internal/rust-port.md
 # The release settings (make-common's rust-release.mk), the repository's own record: the zig,
 # cargo-zigbuild and rust-std pins with their archive digests (the setup-zigbuild steps of CI and
 # the release carry copies, which meta/tests/release_pins.rs keeps equal), the Rust target of each
-# Linux platform and the output directory. `:=`, so the environment cannot change these settings; a
-# command-line assignment still overrides. The macOS binary, the archives, the packages and
-# checksums.txt are .mk/release.mk's.
+# Linux platform, the macOS platform rust-release-darwin-binaries builds natively (Apple silicon
+# only: m1ddc requires it) and the output directory. `:=`, so the environment cannot change these
+# settings; a command-line assignment still overrides. The archives, the packages and checksums.txt
+# are .mk/release.mk's.
 RUST_RELEASE_ZIG_VERSION := 0.17.0
 RUST_RELEASE_ZIG_SHA256_x86_64 := 1cbe9df9f27e6b78d14ccbca43b6703a404ef79ef1c463de901d7f088d4e2026
 RUST_RELEASE_ZIG_SHA256_aarch64 := 9e8d11661d4ae3bd57702a3832781e23ad151dde5798e16a5ccd503f65234ff8
@@ -77,6 +74,7 @@ RUST_RELEASE_RUST_STD_SHA256_x86_64-unknown-linux-musl := bd9f35880de21dab0e387e
 RUST_RELEASE_RUST_STD_SHA256_aarch64-unknown-linux-musl := 7e0ad2e67817f224b7a6331e48d6397303fc050edaccf81784ed786ffddc884a
 RUST_RELEASE_TRIPLE_linux_amd64 := x86_64-unknown-linux-musl
 RUST_RELEASE_TRIPLE_linux_arm64 := aarch64-unknown-linux-musl
+RUST_RELEASE_DARWIN_PLATFORMS := darwin/arm64
 RUST_RELEASE_DIR := $(REPO_ROOT)/$(DIST_DIR)
 
 # -----------------------------------------------------------------------------

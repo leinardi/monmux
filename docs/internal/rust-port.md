@@ -268,8 +268,11 @@ Decisions:
   `meta/tests/release_pins.rs` holds the `setup-zigbuild` copies in `ci.yaml` and `release.yaml` to
   them, by reading files: gotilert's equivalent test runs make, which this repository's no-exec
   rule forbids in `meta/`.
-- **Everything else is repo-local**, in `.mk/release.mk`: `release-darwin-binary` (native, on an
-  Apple-silicon runner, the same RUSTFLAGS and stamps), `release-archives`, `release-packages`
+- **The macOS binary** was repo-local (`release-darwin-binary`) until make-common v1.19.0 added
+  `rust-release-darwin-binaries` (native, on an Apple-silicon runner, the same RUSTFLAGS and
+  stamps, `ZERO_AR_DATE=1`), which the Makefile now opts into with
+  `RUST_RELEASE_DARWIN_PLATFORMS := darwin/arm64`.
+- **Everything else is repo-local**, in `.mk/release.mk`: `release-archives`, `release-packages`
   (nfpm, pinned by version and digest, `release-nfpm-install`), `release-checksums`,
   `release-dist` (the three in order), `release-cask`. The non-trivial logic is in scripts with
   shell tests run by `make verify-scripts` and CI's `scripts` job: `release-floor.sh` (nothing below
@@ -301,7 +304,7 @@ Decisions:
   `dependabot` job. The `gomod` entry became `chore(deps)`: a Go bump changes no shipped byte now.
 - **CI proves the packaging path**: a `release-dist` job (in `ci-result`'s needs) builds the Linux
   binaries, archives, packages and checksums with the release's targets and writes and compares a
-  manifest; `rust-macos` builds `release-darwin-binary`. macOS runners get GNU make from Homebrew
+  manifest; `rust-macos` builds `rust-release-darwin-binaries`. macOS runners get GNU make from Homebrew
   (`gmake`), since the system make is 3.81.
 - **The publishing targets are variables for rehearsals**: `HOMEBREW_TAP`,
   `CLOUDSMITH_REPOSITORY` and `CLOUDSMITH_NAMESPACE` default to the real tap and repository when

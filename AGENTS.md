@@ -147,8 +147,8 @@ cargo clippy --target aarch64-apple-darwin --workspace --all-targets --all-featu
 
 Release targets, run by `.github/workflows/release.yaml` and CI's `release-dist` job, never needed
 for a change: `rust-release-binaries` (static musl Linux binaries, pinned zig and cargo-zigbuild),
-`release-darwin-binary` (Apple silicon only), `release-dist` (archives, deb and rpm, checksums),
-`release-cask`, `release-nfpm-install` — [`docs/release.md`](docs/release.md).
+`rust-release-darwin-binaries` (the native Apple-silicon binary, macOS only), `release-dist`
+(archives, deb and rpm, checksums), `release-cask`, `release-nfpm-install` — [`docs/release.md`](docs/release.md).
 
 The Makefile pulls shared snippets from `leinardi/make-common@v1` into `.mk/` on first run. To
 refresh: `make mk-common-update`. Repo-local make targets live in `.mk/verify.mk`, `.mk/catalog.mk`,

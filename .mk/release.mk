@@ -51,26 +51,10 @@ RELEASE_PACKAGE_PLATFORMS ?= linux/amd64 linux/arm64
 # The files every archive and package carries beside the binary.
 RELEASE_DOC_FILES := LICENSE README.md
 
-# The binary an archive takes: rust-release-binaries' asset, or release-darwin-binary's.
+# The binary an archive takes: rust-release-binaries' asset, or rust-release-darwin-binaries'.
 release_binary = $(call rust_release_asset,$(1))
 # $(call release_archive,<os/arch>): monmux_<version>_<os>_<arch>.tar.gz, the 0.x names.
 release_archive = $(RUST_RELEASE_DIR)/$(BIN_NAME)_$(RELEASE_VERSION)_$(subst /,_,$(1)).tar.gz
-
-# The macOS binary is built natively, on an Apple-silicon host: cargo-zigbuild cross-links Linux
-# only, and Apple's linker is the one the platform supports. The same remaps and stamps as the
-# Linux builds; RUSTFLAGS is set, not inherited, for the same reason as there.
-RELEASE_DARWIN_TRIPLE := aarch64-apple-darwin
-
-.PHONY: release-darwin-binary
-release-darwin-binary: ## Build the macOS arm64 release binary natively (Apple silicon only) into dist/
-	@if [ "$$(uname -s)/$$(uname -m)" != "Darwin/arm64" ]; then \
-	  echo "release-darwin-binary builds natively and needs an Apple-silicon Mac (this is $$(uname -s)/$$(uname -m))" >&2; \
-	  exit 1; \
-	fi
-	mkdir -p "$(RUST_RELEASE_DIR)"
-	RUSTFLAGS="$(RUST_RELEASE_RUSTFLAGS)" $(RUST_VERSION_ENV) \
-	  $(CARGO) build --release --locked --target $(RELEASE_DARWIN_TRIPLE) --bin "$(BIN_NAME)"
-	cp "$(rust_release_target_dir)/$(RELEASE_DARWIN_TRIPLE)/release/$(BIN_NAME)" "$(call release_binary,darwin/arm64)"
 
 # One platform's archive: the binary as `monmux`, LICENSE and README.md, at the archive root
 # (scripts/release-tar.sh). The binary is made executable first: a workflow artifact does not keep
@@ -164,7 +148,7 @@ release-checksums: ## Write dist/checksums.txt over every archive and package in
 
 # The three above in order, each its own make run, so make -j cannot checksum an archive not
 # written yet. The binaries must already be in dist/: rust-release-binaries and
-# release-darwin-binary build them, on their own hosts.
+# rust-release-darwin-binaries build them, on their own hosts.
 .PHONY: release-dist
 release-dist: ## Archive, package and checksum the release binaries already in dist/ (ordered, safe under make -j)
 	$(MAKE) --no-print-directory release-archives

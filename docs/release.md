@@ -100,7 +100,8 @@ machine:
   pins nfpm the same way. Builds are `--locked`.
 - **Paths are remapped**: make-common's `RUST_RELEASE_RUSTFLAGS` passes `--remap-path-prefix` for
   the checkout, the cargo home, the target directory and the toolchain's `rust-src`, so a binary
-  carries no path of the machine that built it.
+  carries no path of the machine that built it. The macOS link runs with `ZERO_AR_DATE=1`, so the
+  object-file times ld64 records are 0.
 - **The stamps are the commit's**: the version, the full commit SHA and the commit date in UTC.
 - **Archives are deterministic** ([`scripts/release-tar.sh`](../scripts/release-tar.sh)): entries
   sorted bytewise by name, `SOURCE_DATE_EPOCH` (the commit time) as every mtime, owner and group 0
@@ -162,7 +163,7 @@ exists, and everything after it is idempotent and publishes only what the signed
 | `ci-green` | ubuntu | `actions: read` | Requires `ci.yaml`'s `ci-result` green on the push of this commit. |
 | `audit` | ubuntu | read | `make audit-deps`: cargo-deny's advisories check, now. |
 | `build-linux` | ubuntu | read | `make rust-release-binaries`: both static Linux binaries. |
-| `build-macos` | macOS (arm64) | read | `make release-darwin-binary`: the native macOS binary. |
+| `build-macos` | macOS (arm64) | read | `gmake rust-release-darwin-binaries`: the native macOS binary. |
 | `release` | ubuntu, `release` environment | `contents: write`, OIDC, attestations | Everything else, in the order below. |
 
 The builds run the dependencies' build scripts and procedural macros, so they run in jobs of their
@@ -456,7 +457,7 @@ the release requires CI to have passed on the push of the exact commit it releas
 | `pre-commit-all` | ubuntu | Every pre-commit hook on every file, minus the cargo hooks, which `rust-linux` runs; fails if a hook changed or created a file. |
 | `scripts` | ubuntu | The shell tests of the licence-header script and of the release scripts (`previous-catalog.sh`, `release-floor.sh`, `release-tar.sh`, `release-manifest.sh`, `release-mode.sh`, `release-notes.sh`, `render-cask.sh`), in scratch repositories and directories. |
 | `rust-linux` | ubuntu | The Rust workspace: fmt, clippy, the tests (the meta-tests included), the docs and `make rust-deny`. |
-| `rust-macos` | macos | Clippy and the tests on Apple silicon, then `gmake release-darwin-binary`, the release's macOS build. |
+| `rust-macos` | macos | Clippy and the tests on Apple silicon, then `gmake rust-release-darwin-binaries`, the release's macOS build. |
 | `release-dist` | ubuntu | The release's packaging path: `make rust-release-binaries` and `make release-dist` with the pinned zig, cargo-zigbuild and nfpm, then a release manifest written over the result and compared back. |
 | `actionlint` | ubuntu, pull requests | Workflow linting, as inline review comments. |
 | `pre-commit-hooks` | ubuntu, pull requests | The hook suite `make check` runs, minus the hooks with their own job. |
@@ -494,7 +495,7 @@ changes with the calendar.
 | --- | --- | --- |
 | Rust fmt, clippy, tests, docs, cargo-deny | `rust-linux` | never runs here; covered by `ci-green` |
 | Rust clippy and tests on macOS | `rust-macos` | never runs here; covered by `ci-green` |
-| The macOS release build (`release-darwin-binary`) | `rust-macos` | runs: `build-macos`, the only build of the shipped binary |
+| The macOS release build (`rust-release-darwin-binaries`) | `rust-macos` | runs: `build-macos`, the only build of the shipped binary |
 | The Linux release build, archives, packages, checksums, manifest | `release-dist` | runs: `build-linux` and `release`, the only build of the shipped artifacts |
 | The release scripts' tests | `scripts` | never runs here; covered by `ci-green` |
 | Every pre-commit hook on every file | `pre-commit-all` | never runs here; covered by `ci-green` |
