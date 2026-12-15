@@ -1,20 +1,25 @@
 # Contributing
 
-monmux writes to hardware. The rules below are stricter than a typical Go project's for that reason,
-and one of them is absolute — read [The rule](#the-rule-no-ai-agent-writes-to-a-monitor) first.
+monmux writes to hardware. The rules below are stricter than a typical Rust project's for that
+reason, and one of them is absolute — read [The rule](#the-rule-no-ai-agent-writes-to-a-monitor)
+first.
 
 ## Prerequisites
 
-- Go 1.26+
-- [`pre-commit`](https://pre-commit.com/) — install the hooks once with `make pre-commit-install`
+- [rustup](https://rustup.rs/): the toolchain, its components and its targets are pinned in
+  `rust-toolchain.toml` and installed on first use
+- GNU make, and [`pre-commit`](https://pre-commit.com/) — install the hooks once with
+  `make pre-commit-install`
+- [cargo-deny](https://github.com/EmbarkStudios/cargo-deny) for the dependency checks the
+  `cargo-deny` hook and `make audit-deps` run
 - For running monmux against real hardware: `ddcutil` 2.2+ on Linux, or `m1ddc` on macOS. Neither is
   needed to build or test.
 
-Development works from either operating system. `make go-build-cross` and `make go-vet-cross`
-compile-check and vet both OS backends whichever host you are on, and everything that is not a
-backend is tag-free and tested on both. Note that your local linter only ever sees your host's
-backend — see [docs/testing.md](docs/testing.md). CI closes that gap: it runs the tests on a Linux
-and a macOS runner, and lints both backends natively, one job per OS —
+Development works from either operating system. Only the code that needs an operating system sits
+behind `#[cfg(target_os = ...)]`; the backends' parsers and decisions are compiled and tested on
+both. On Linux, `cargo clippy --target aarch64-apple-darwin` lints the macOS-only code too, without
+running it — see [docs/testing.md](docs/testing.md#what-the-tests-are). CI closes the rest of the
+gap: it runs clippy and the tests on a Linux and a macOS runner, one job per OS —
 [docs/release.md](docs/release.md). A release does not run those again: it requires CI to have
 passed on the commit it releases, so a red `main` cannot be released.
 
@@ -25,7 +30,7 @@ monitor.**
 
 The restriction is on one class of command, not on who contributes. An assistant in an editor, a
 coding agent, a subagent, a review bot or any other tool-driven automation may write, refactor, test
-and review this project like any other Go codebase — during implementation and during review alike.
+and review this project like any other codebase — during implementation and during review alike.
 It must stop at the point where a command would change a monitor's state. Only a human runs a
 writing command, by hand, deliberately.
 
@@ -34,44 +39,48 @@ Forbidden for agents: `ddcutil setvcp …`, any `ddcutil` invocation with `--i2c
 `/dev/i2c-*`, and any test or script that executes the real `ddcutil` or `m1ddc` binary.
 
 Allowed for agents, all read-only: reading `/sys/class/drm`, `ddcutil --version`, `ddcutil --help`,
-`ddcutil detect`, `monmux info`, `monmux doctor`, `monmux switch … --dry-run`.
+`ddcutil detect`, `monmux info`, `monmux doctor`, `monmux catalog list`, `monmux catalog show …`,
+`monmux switch … --dry-run`.
 
 **Tests never write to a monitor and never execute any external binary at all.** That is enforced
-from inside the runner and by a repository test — see [docs/testing.md](docs/testing.md). Hardware
+by four layers: the real runner lives only in the binary, one call site may start a process, the
+runner refuses in a test build or under `MONMUX_NO_EXEC`, and a meta-test fails the build if any
+test code reaches for a process — see [docs/testing.md](docs/testing.md). Hardware
 validation is a checklist a human runs, and the result becomes evidence in the catalog.
 
 ## Building and testing
 
 ```sh
-make go-build          # ./dist/monmux for the host OS
-make go-test           # go test -race ./...
-make go-vet
-make go-build-cross    # compile-check both OS backends, whatever the host
-make go-vet-cross      # and vet both, their build-tagged tests included
-make go-lint-cross     # and lint both, which `make check` does not
+make verify            # everything, with MONMUX_NO_EXEC=1: Rust and the shell tests
+make verify-rust       # build, fmt, clippy, tests and docs of the Rust workspace
+make rust-dist         # dist/monmux for the host, with the version stamps
+make rust-run ARGS="info"   # run it, read-only commands only
+make catalog-generate  # re-render the catalog after editing the YAML
+make catalog-check     # fail if the rendered catalog is stale
+make audit-deps        # the dependencies against the advisory databases (network)
 make check             # the full pre-commit suite
 make check-stage       # the same, on staged files only
-make verify            # build, tests, vet and lint for both backends, plus the hook-script tests
 ```
 
-A single test:
+A single test, by name:
 
 ```sh
-go test ./internal/edid -run TestParse -v
+MONMUX_NO_EXEC=1 cargo test --workspace --locked edid::tests
 ```
 
 The Makefile pulls shared snippets from `leinardi/make-common@v1` into `.mk/` on first run;
-`make mk-common-update` refreshes them. Repo-local targets live in `.mk/cross.mk`.
+`make mk-common-update` refreshes them. Repo-local targets live in `.mk/verify.mk`,
+`.mk/catalog.mk`, `.mk/release.mk` and `.mk/audit-deps.mk`.
 
 ## The catalog is evidence, not configuration
 
-`internal/catalog/models.yaml` decides which bytes may reach which monitor. Edit it, run
-`make go-generate` to re-render `internal/catalog/models_gen.go` and the marked region of
+[`catalog/models.yaml`](catalog/models.yaml) decides which bytes may reach which monitor. Edit it,
+run `make catalog-generate` to re-render `src/catalog/models_gen.rs` and the marked region of
 [`docs/compatibility.md`](docs/compatibility.md), and commit all three: the YAML is the readable
-source of truth, the generated Go is what the binary compiles, and the document is the copy a reader
-sees. A test per rendered file fails the build if any of them disagrees with the YAML, so every byte
-is still reviewable in a diff, and the rendering happens at development time — the shipped binary
-has no catalog parser and reads no catalog file at run time.
+source of truth, the generated Rust is what the binary compiles, and the document is the copy a
+reader sees. A test per rendered file fails the build if any of them disagrees with the YAML, so
+every byte is still reviewable in a diff, and the rendering happens at development time — the
+shipped binary has no catalog parser and reads no catalog file at run time.
 
 **A model becomes write-enabled when somebody with that monitor in front of them switched it with
 that value and wrote down what happened.** Not because the manufacturer is the same, not because the
@@ -95,7 +104,7 @@ Related rules that no change may weaken:
 
 - **Never add a raw VCP command.** No code path may take a VCP code or value from a flag, a
   configuration file, an environment variable or any other input. The only bytes that reach a
-  monitor come from a `catalog.Operation`, built by the catalog's package-private constructor from a
+  monitor come from a `catalog::Operation`, which only the `catalog` module can build, from a
   compiled-in entry.
 - **Never fall back.** A mechanism is a per-model property. A backend that does not implement one
   refuses; it does not try another mechanism, another VCP code or another value.
@@ -107,16 +116,19 @@ is in [docs/architecture.md](docs/architecture.md).
 
 ## Code style
 
-Go style is enforced by `.golangci.yaml` (golangci-lint v2, `default: all`). The conventions are
-written out in `.agents/skills/go-style-guide/SKILL.md` — read it before writing Go. A few that come
-up constantly:
+Rust style is enforced by the workspace lints in `Cargo.toml` (clippy `pedantic` plus a deny list)
+and the bans in `clippy.toml`, with warnings as errors. The conventions are written out in
+[`.agents/skills/rust-style-guide/SKILL.md`](.agents/skills/rust-style-guide/SKILL.md) — read it
+before writing Rust. A few that come up constantly:
 
-- Only the two backends carry build tags. Everything else compiles for both `GOOS=linux` and
-  `GOOS=darwin`; keep OS-independent logic — parsers especially — in tag-free files so it is
-  unit-tested on either host.
-- Every Go and shell file, the Makefile and the repo-local `.mk` fragments start with the Apache 2.0
-  header; the `check-license-headers` hook says which file lacks it.
-- A new `//nolint` or `# shellcheck disable=` carries a comment saying why the fix does not apply.
+- Only the code that needs an operating system sits behind `#[cfg(target_os = ...)]`. Keep
+  OS-independent logic — parsers especially — outside it, so it is unit-tested on either host.
+- No `println!` or `eprintln!`: output goes to the writer the caller passed in.
+- Every Rust and shell file, the Makefile and the repo-local `.mk` fragments start with the Apache
+  2.0 header; the `check-license-headers` hook says which file lacks it.
+- A lint is silenced only with `#[expect(lint, reason = "...")]`, and a new `# shellcheck disable=`
+  carries a comment saying why the fix does not apply.
+
 - Comments explain why, not what. A comment that restates the code is noise; a comment explaining
   why a check exists is the reason somebody will not delete it in six months.
 

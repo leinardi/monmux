@@ -22,8 +22,8 @@
 # licence is caught as surely as a missing one.
 #
 # Governed: Go, Rust and shell sources, the Makefile and the repo-local .mk fragments. The generated
-# internal/catalog/models_gen.go is governed too: its generator writes the header, and
-# TestGeneratedCatalogMatchesTheYAML holds the committed file to the generator's output. Exempt:
+# src/catalog/models_gen.rs is governed too: its generator writes the header, and the drift test in
+# crates/catalog-gen/tests/drift.rs holds the committed file to the generator's output. Exempt:
 # the make-common files the bootstrap fetches (upstream, MIT, named in the Makefile's
 # MK_COMMON_FILES) and the bootstrap script itself. Test fixtures under testdata/ are captures, not
 # source, and carry no governed extension.

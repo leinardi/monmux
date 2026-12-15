@@ -16,10 +16,8 @@
 
 //! The generated region of `docs/compatibility.md`: the catalog table, then one notes section per
 //! model. Everything outside the markers is prose a human writes, copied through byte for byte.
-//!
-//! Until the cutover the Go generator writes this region and `catalog-gen` never does; this
-//! renderer is checked against the committed region by a parity test, byte for byte
-//! (docs/internal/rust-port.md, "Catalog ownership during coexistence").
+//! `make catalog-generate` writes the region, and a drift test holds the committed document to a
+//! fresh rendering of the YAML.
 
 use crate::catalog::{Catalog, Entry, Fingerprint, validate};
 use crate::error::Error;
@@ -28,7 +26,7 @@ use crate::schema::{Document, parse};
 
 /// The line that opens the generated region.
 pub const BEGIN_MARKER: &str =
-    "<!-- BEGIN GENERATED: edit internal/catalog/models.yaml, then run make go-generate -->";
+    "<!-- BEGIN GENERATED: edit catalog/models.yaml, then run make catalog-generate -->";
 
 /// The line that closes the generated region.
 pub const END_MARKER: &str = "<!-- END GENERATED -->";

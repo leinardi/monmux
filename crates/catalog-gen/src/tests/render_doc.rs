@@ -43,7 +43,7 @@ const ONE_MODEL: &str = "models:
 /// The markers, repeated rather than imported, so a test fails if somebody changes the strings the
 /// committed document already carries.
 const BEGIN: &str =
-    "<!-- BEGIN GENERATED: edit internal/catalog/models.yaml, then run make go-generate -->";
+    "<!-- BEGIN GENERATED: edit catalog/models.yaml, then run make catalog-generate -->";
 const END: &str = "<!-- END GENERATED -->";
 
 /// A rendered region inside the prose a real document has around it, including prose that looks

@@ -130,9 +130,23 @@ gh attestation verify monmux_*_linux_amd64.tar.gz \
 
 ### From source
 
+With the Rust toolchain [rustup](https://rustup.rs/) installs from `rust-toolchain.toml`, GNU
+make, and a C linker (`cc`, for example from `build-essential` on Debian and Ubuntu, or the Xcode
+Command Line Tools on macOS), which `make rust-dist` uses to link `dist/monmux`:
+
 ```sh
-go install github.com/leinardi/monmux/cmd/monmux@latest
+git clone https://github.com/leinardi/monmux.git
+cd monmux
+make rust-dist        # on macOS: gmake rust-dist (brew install make); the system make is too old
+mkdir -p ~/.local/bin
+install -m 0755 dist/monmux ~/.local/bin/monmux   # or any other directory on your PATH
 ```
+
+### Upgrading from 0.x
+
+monmux 1.0 is a rewrite in Rust. What it writes, and to which monitor, is unchanged; exit code
+`64` for a malformed command line, `completions` in place of `completion`, and the JSON documents
+are not. [docs/migration.md](docs/migration.md) lists every change.
 
 ### Prerequisites
 
@@ -172,14 +186,16 @@ monmux catalog list --verbose   # with the value and evidence grade of every inp
 monmux catalog show AOC/Q27P1B  # one entry in full, evidence included
 
 monmux switch usb-c --dry-run --json   # one JSON document, whatever the outcome
-monmux version --json                  # {"version": …, "commit": …, "date": …}
+monmux version --json                  # {"schemaVersion": 1, "version": …, "commit": …, …}
+
+monmux completions bash         # the completion script: bash, elvish, fish, powershell or zsh
 ```
 
 `--json` works on `switch`, `info`, `catalog list`, `catalog show` and `version`, and never changes
 the exit code. `monmux switch --json` prints one document on stdout for every outcome — sent, dry
-run, refusal or failure — and the pair of `outcome` and `writeStatus` in it is what tells a script a
-dry run from a real send, which the exit code alone cannot. The whole contract, field by field, is
-in [docs/json.md](docs/json.md).
+run, refusal, invalid request or failure — and the pair of `outcome` and `writeStatus` in it is what
+tells a script a dry run from a real send, which the exit code alone cannot. The whole contract,
+field by field, is in [docs/json.md](docs/json.md).
 
 `monmux catalog` reads nothing outside the binary: no backend, no configuration file, no monitor. It
 is the offline view of [docs/compatibility.md](docs/compatibility.md), for the build you are
@@ -231,7 +247,9 @@ happened.
 same switch in the GNOME top panel: a menu of the attached displays and the inputs monmux will
 write, with the ones it will not shown greyed out next to the reason. It runs `monmux` for every
 decision and can enable nothing monmux refuses. It is in development, installed from source, and
-needs GNOME Shell 46 to 50 and monmux 0.6.0 or newer.
+needs GNOME Shell 46 to 50 and a monmux whose `--json` contract it reads: monmux 1.0 changed that
+contract ([docs/migration.md](docs/migration.md#json-output)), so use a release of the extension
+that supports it.
 
 <a href="https://github.com/leinardi/gnome-shell-extension-monmux">
   <img
@@ -248,8 +266,10 @@ needs GNOME Shell 46 to 50 and monmux 0.6.0 or newer.
 | `0` | The input-switch command was sent, or a read-only command succeeded. |
 | `1` | The external tool ran and failed, or the request could not be made at all. The message says whether a write may have happened. |
 | `2` | monmux refused. No DDC write was performed. |
+| `64` | The command line did not parse, or an argument names nothing (an input that is not a connector, an unknown catalog name). Nothing was opened, read or written. |
 
-Only exit `2` carries the promise that nothing was written.
+Exit `2` carries the promise that monmux looked and wrote nothing; exit `64` that it never got as
+far as looking.
 
 ## Documentation
 
@@ -267,6 +287,8 @@ Only exit `2` carries the promise that nothing was written.
   checklist.
 - [Release](docs/release.md) — what a release produces, how one runs, and how to recover a failed
   one.
+- [Migrating from 0.x](docs/migration.md) — what changed in 1.0: exit codes, completions, the JSON
+  contract, the version string.
 - [Requirements](docs/requirements.md) — the source document this project was built from.
 - [Contributing](CONTRIBUTING.md) — prerequisites, workflow, and the catalog evidence rule.
 - [AGENTS.md](AGENTS.md) — repository conventions, including the rule that no AI agent may write to

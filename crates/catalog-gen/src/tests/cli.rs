@@ -51,6 +51,103 @@ fn the_catalog_is_written_and_then_checked() {
     assert!(failure.to_string().contains("value: 0xD1,"), "{failure}");
 }
 
+/// With `--doc`, the document's generated region is rewritten from the same catalog, and a hand
+/// edit inside it makes `--check` fail on the document.
+#[test]
+fn the_document_region_is_written_and_then_checked() {
+    let directory = tempfile::tempdir().expect("a temporary directory");
+    let input = directory.path().join("models.yaml");
+    let output = directory.path().join("models_gen.rs");
+    let doc = directory.path().join("compatibility.md");
+    std::fs::write(&input, valid()).expect("the catalog");
+    let prose = format!(
+        "# Prose\n\n{}\nstale\n{}\n\nMore prose.\n",
+        crate::BEGIN_MARKER,
+        crate::END_MARKER
+    );
+    std::fs::write(&doc, &prose).expect("the document");
+    let (input_flag, output_flag, doc_flag, check) = (
+        Path::new("--input"),
+        Path::new("--output"),
+        Path::new("--doc"),
+        Path::new("--check"),
+    );
+    let stale = run(&[
+        input_flag,
+        &input,
+        output_flag,
+        &output,
+        doc_flag,
+        &doc,
+        check,
+    ]);
+    assert!(
+        matches!(stale, Err(Failure::Read { .. })),
+        "no output yet: {stale:?}"
+    );
+    run(&[input_flag, &input, output_flag, &output, doc_flag, &doc]).expect("written");
+    let written = std::fs::read_to_string(&doc).expect("the rendered document");
+    assert_eq!(
+        written,
+        crate::generate_document(&valid(), &prose).expect("renders")
+    );
+    assert!(
+        written.starts_with("# Prose\n") && written.ends_with("More prose.\n"),
+        "{written}"
+    );
+    run(&[
+        input_flag,
+        &input,
+        output_flag,
+        &output,
+        doc_flag,
+        &doc,
+        check,
+    ])
+    .expect("fresh");
+    std::fs::write(&doc, written.replace("| yes |", "| no |")).expect("a hand edit");
+    let failure = run(&[
+        input_flag,
+        &input,
+        output_flag,
+        &output,
+        doc_flag,
+        &doc,
+        check,
+    ])
+    .expect_err("stale");
+    assert!(
+        matches!(&failure, Failure::Stale { path, .. } if path == &doc),
+        "{failure}"
+    );
+}
+
+/// A document without the markers is a render failure, and neither file is written.
+#[test]
+fn a_document_without_markers_writes_nothing() {
+    let directory = tempfile::tempdir().expect("a temporary directory");
+    let input = directory.path().join("models.yaml");
+    let output = directory.path().join("models_gen.rs");
+    let doc = directory.path().join("compatibility.md");
+    std::fs::write(&input, valid()).expect("the catalog");
+    std::fs::write(&doc, "# No markers\n").expect("the document");
+    let failure = run(&[
+        Path::new("--input"),
+        &input,
+        Path::new("--output"),
+        &output,
+        Path::new("--doc"),
+        &doc,
+    ])
+    .expect_err("no region");
+    assert!(matches!(failure, Failure::Render { .. }), "{failure}");
+    assert!(!output.exists());
+    assert_eq!(
+        std::fs::read_to_string(&doc).expect("kept"),
+        "# No markers\n"
+    );
+}
+
 /// The names in `directory`, sorted.
 fn listing(directory: &Path) -> Vec<String> {
     let mut names: Vec<String> = std::fs::read_dir(directory)

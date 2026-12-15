@@ -17,10 +17,12 @@ issue.
 | `0` | The input-switch command was sent, or a read-only command succeeded. |
 | `1` | The tool ran and failed, or the request could not be made. Whether a write happened is stated. |
 | `2` | monmux refused. No DDC write was performed. |
+| `64` | The command line did not parse, or an argument names nothing. Nothing was opened, read or written. |
 
-Only exit `2` promises that nothing was written. A refusal always ends with
-`No DDC write was performed.`, and that sentence is load-bearing: monmux never prints it about a run
-that reached the tool.
+Only exit `2` and exit `64` promise that nothing was written, and they are different promises: `2`
+means monmux looked and declined, `64` that it never got as far as looking. A refusal always ends
+with `No DDC write was performed.`, and that sentence is load-bearing: monmux never prints it about
+a run that reached the tool.
 
 ## Refusals
 
@@ -218,33 +220,95 @@ one whose mechanism this backend does not implement. Seeing this from a normal c
 ### The tool ran and failed
 
 ```text
-ddcutil failed: exit status 1. Whether the input-switch command reached the monitor is unknown.
+ddcutil failed: ddcutil exited with status 1. Whether the input-switch command reached the monitor is unknown.
 ```
 
 This is the one outcome monmux cannot characterise. The tool started, so a write may have gone out;
-monmux will not claim otherwise. Run `monmux doctor`, check what the monitor is displaying, and try
-again if appropriate. monmux never retries on its own.
+monmux will not claim otherwise. A tool killed by a signal, or whose output could not be read, ends
+the same way ("was terminated by signal 9"): it started, so it may have written. Run
+`monmux doctor`, check what the monitor is displaying, and try again if appropriate. monmux never
+retries on its own.
 
 ### The configuration file could not be used
 
 ```text
-Error: ~/.config/monmux/config.yaml: config: the configuration file cannot be read: yaml: unmarshal errors:
-  line 1: field colour not found in type config.Config
+Error: the configuration file /home/me/.config/monmux/config.yaml cannot be used: colour (line 1, column 9): unknown key; the keys are serial, ddcutil_path and m1ddc_path
 ```
 
 An unknown key is an error on purpose: a silently ignored typo would leave you believing a pin is in
 effect when it is not. Fix the key — the valid ones are `serial`, `ddcutil_path` and `m1ddc_path`.
+Every unknown key and every value that is not text is listed in the one message, each with its line
+and column; an entry with both problems shows only its value problem until the value is quoted. A
+duplicate key, or a file that is not YAML, is reported on its own first: fix it and run again to
+see the rest.
+
+A value must be text. YAML reads an unquoted `0123` as the number 123, so monmux refuses it rather
+than lose the leading zero of a serial:
+
+```text
+serial (line 2, column 9): a number, not text; quote it, as in serial: "…"
+```
+
+A configuration monmux 0.x read through a relative `XDG_CONFIG_HOME` or `HOME` is refused too:
+
+```text
+Error: XDG_CONFIG_HOME is the relative path xdg, which monmux 1.0 ignores, but monmux 0.x read the configuration file /home/me/xdg/monmux/config.yaml through it; a serial pin in that file would no longer be applied. Set XDG_CONFIG_HOME to /home/me/xdg, the absolute form of its value from the directory monmux runs in, and leave the file where it is, so that 0.x, started either way, reads it too
+```
+
+1.0 ignores a relative value, as the XDG specification says, so the file would be skipped and its
+pin dropped without a word. Set the variable to the path the message prints and leave the file
+where it is: moving it would leave 0.x, started with the variable unchanged, reading nothing, and
+setting the variable to any other absolute path reads a different file and drops the pin all the
+same. See
+[configuration.md](configuration.md).
+
+With nothing under the relative value, the file 1.0 would fall back to is refused instead, because
+0.x never read it:
+
+```text
+Error: XDG_CONFIG_HOME is the relative path xdg, which monmux 1.0 ignores; monmux 0.x read no configuration through it, because /home/me/xdg/monmux/config.yaml does not exist, but 1.0 would read /home/me/.config/monmux/config.yaml instead, a file 0.x never applied. To keep reading no configuration, as 0.x did, set XDG_CONFIG_HOME to /home/me/xdg, the absolute form of its value from the directory monmux runs in; to use that file, set XDG_CONFIG_HOME to /home/me/.config or unset it
+```
+
+Its `ddcutil_path` or `m1ddc_path` would choose which tool monmux runs, so adopting it is your
+call: set or unset `XDG_CONFIG_HOME` as the message says. Leave the file where it is: 0.x started
+without the relative value reads it.
+
+## Exit code 64
+
+The command line was rejected before monmux opened anything: no configuration file, no backend, no
+tool. Nothing was written, and nothing was read either. When the command line does not parse, the
+message never repeats a value you typed, because a stray argument may be a serial. The one value
+repeated is a catalog name that names no entry, shown below.
+
+### A command line that does not parse
+
+```text
+Error: unexpected argument --nonesuch
+Run "monmux switch --help" for usage.
+```
+
+An unknown flag, a missing or extra argument, a flag given twice (`--serial was given more than
+once`) or a flag without its value (`a value is required for --unsafe-model`). `monmux` with no
+command at all prints the help on stderr and exits `64` too. With `--json`, the same error is a
+document ([json.md](json.md#errors)), with `error.kind` `usage`: for `switch`, the `invalid-request`
+document; for `info`, `catalog list`, `catalog show` and `version`, the bare
+`{schemaVersion, error}` document. `doctor` has no `--json`, so its error is always prose, and so
+is one where no command was recognised (`monmux --json` alone, or an unknown command): a document
+needs a command that has one.
 
 ### An unknown input
 
 ```text
-Error: catalog: unknown input: "scart": input: unknown connector kind: "scart" (a connector kind - dp, hdmi, usb-c, dvi, vga,
-thunderbolt - optionally followed by a port number, e.g. hdmi2; run "monmux info" to see the inputs of the attached monitor)
+Error: the input is not an input name: its connector kind is not one monmux knows (a connector kind - dp, hdmi, usb-c,
+dvi, vga, thunderbolt - optionally followed by a port number, e.g. hdmi2; run "monmux info" to see the inputs of the
+attached monitor)
 ```
 
 An input name is a connector kind and, optionally, a port number: a positive decimal integer with no
 leading zero and no separator. `dp`, `hdmi2` and `usb-c` are names; `HDMI`, `hdmi0`, `hdmi01`,
-`hdmi-1` and `scart` are not. This is a usage error, exit code 1, and nothing is started for it.
+`hdmi-1` and `scart` are not. The message says which half is wrong, the kind or the port number,
+without repeating what you typed. This is an argument error, exit code 64, and nothing is started
+for it.
 
 ### An unknown `--unsafe-model` name
 
@@ -253,8 +317,8 @@ Error: no catalog entry is named "AOC/Q27P1C" (a name is VENDOR/MODEL, as printe
 e.g. LG/38WR85QC-W; the model name alone is not a name)
 ```
 
-The override names a catalog entry, so a name that is not one is a usage error, exit code 1, and
-nothing is started for it.
+The override names a catalog entry, so a name that is not one is an argument error, exit code 64,
+and nothing is started for it.
 
 A name is the `VENDOR` and `MODEL` columns of `monmux catalog list` joined with a slash —
 `AOC/Q27P1B`. A space works in place of the slash (`"AOC Q27P1B"`), and case does not matter. **The

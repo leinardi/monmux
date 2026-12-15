@@ -1,16 +1,16 @@
 # Planned argv goldens
 
 Every command monmux would run to switch an input, for every fixture display and every input the
-catalog enables for the model that display is identified as. The Go backends write these files and
-the Rust backends' tests read them back, so both implementations are pinned to the same bytes
-before the Rust port replaces the Go one.
+catalog enables for the model that display is identified as. The files are frozen from the 0.x Go
+implementation: its backends' tests wrote them before monmux 1.0 replaced it with the Rust one, and
+the Rust backends' tests read them back, so 1.0 is pinned to the bytes 0.x sent.
 
-| File | Written by | Read by |
+| File | Written by (0.x, deleted) | Read by |
 | --- | --- | --- |
 | `ddcutil.txt` | `internal/backend/ddcutil/argv_test.go` (Linux) | `src/backend/ddcutil/tests/argv.rs` (Linux) |
 | `m1ddc.txt` | `internal/backend/m1ddc/argv_test.go` (any host) | `src/backend/m1ddc/tests/argv.rs` (any host) |
 
-Neither side runs a tool: the ddcutil commands are planned through the backend over a synthetic
+The Rust tests run no tool: the ddcutil commands are planned through the backend over a synthetic
 sysfs tree and the recording runner, the m1ddc commands from the parsed `display list detailed`
 captures.
 
@@ -37,20 +37,10 @@ display that is not writable, not identified, or whose identity the model refuse
 
 The serials and UUIDs are the synthetic ones of the fixtures (`tests/testdata/backend/README.md`).
 
-## Regenerating
+## Changing them
 
-After a deliberate change to a planner or to the catalog, on Linux, which writes both files:
-
-```bash
-go test ./internal/backend/ddcutil ./internal/backend/m1ddc -run TestPlannedArgvMatchesTheGolden -update
-```
-
-On macOS, `-update` is defined only for the m1ddc package (the ddcutil package's flag is
-registered by its Linux-only test file, and `go test` rejects an undefined flag), so only
-`m1ddc.txt` can be written there:
-
-```bash
-go test ./internal/backend/m1ddc -run TestPlannedArgvMatchesTheGolden -update
-```
-
-Commit the result. The Rust tests then fail until the Rust planners agree.
+Nothing regenerates these files any more: the Go test that wrote them went with the Go code, and
+the Rust tests only read them. Each file's second line still names the Go command that wrote it, as
+a record. After a deliberate change to a planner or to the catalog that moves a planned command,
+edit the affected lines by hand in the same change, and say in the pull request which bytes moved
+and why: a golden that changes silently would pin nothing.

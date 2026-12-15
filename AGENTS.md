@@ -22,38 +22,62 @@ Allowed for agents (read-only):
 - `ddcutil --version`, `ddcutil --help`, `ddcutil detect`
 - `monmux info`, `monmux doctor`, `monmux switch … --dry-run`, including
   `monmux switch … --unsafe-model … --dry-run`
-- `monmux catalog list`, `monmux catalog show …` — the compiled-in catalog, no backend and no
-  monitor involved
+- `monmux catalog list`, `monmux catalog show …`, `monmux version` — the compiled-in catalog and
+  the build stamps, no backend and no monitor involved
 
-**Tests never perform DDC writes and never execute any external binary at all.** Unit tests use only
-the recording fake `Runner`. This is enforced from inside the real runner: it refuses to execute
-when `testing.Testing()` is true (which covers `make go-test`, the pre-commit `go-test-repo-mod`
-hook, and IDE runs) or when `MONMUX_NO_EXEC=1` is set (a belt for scripts). A repo test also fails
-if any `_test.go` imports `os/exec` or references the real runner constructor.
+**Tests never perform DDC writes and never execute any external binary at all.** Unit and
+integration tests use only the recording fake runner (`RecordingRunner`) and the fake backend
+(`backend::Fake`). Four layers enforce it ([docs/testing.md](docs/testing.md)):
+
+1. **The real runner is not in the library.** `SystemRunner` and the production wiring live in
+   `src/bin_support/`, declared from `src/main.rs` and compiled into the binary only. Integration
+   tests, the meta crate and the helper crates cannot name them, and `cli::run` takes an explicit
+   `Deps` with no `Default`.
+2. **One spawn site.** `clippy.toml` bans `std::process::Command::new`; the single call, in
+   `SystemRunner`, carries the one `#[expect(clippy::disallowed_methods, reason = ...)]`.
+3. **Runtime refusal.** `SystemRunner` refuses under `cfg!(test)` and whenever `MONMUX_NO_EXEC` is
+   set, to any value. `make verify`, the `cargo-test` pre-commit hook and the Rust CI jobs set
+   `MONMUX_NO_EXEC=1`.
+4. **No test launches the binary.** `meta/tests/no_exec.rs` fails the build if any file under
+   `tests/`, `meta/` or `crates/`, or any `#[cfg(test)]` module or doctest, names `std::process`,
+   `Command::new`, `CARGO_BIN_EXE_`, `assert_cmd`, `escargot`, `trycmd`, `snapbox::cmd` or
+   `bin_support`.
+
+A change that weakens any layer — a second spawn site, a test that names the binary, a `Deps`
+default, a guard that reads only `MONMUX_NO_EXEC=1` — is a change to this rule.
 
 Hardware validation is a checklist the human runs; agents prepare the commands and wait.
 
 CI runs no monmux command at all; a workflow that did would be a monitor write by automation.
 
 The release re-runs nothing CI proved: it requires `ci.yaml`'s `ci-result` to have passed on the
-push of the exact commit it releases (gh-composite-actions' `require-ci-green`), runs govulncheck
-again beside the build, and builds the artifacts with goreleaser. A check the release relies on
-must therefore be a job in `ci-result`'s `needs`. Only `main` writes caches
-(`go-cache-warmup.yaml`, `pre-commit-warmup.yaml`); every other run restores them —
+push of the exact commit it releases (gh-composite-actions' `require-ci-green`), runs
+`make audit-deps` again beside the build (cargo-deny's advisories check), and builds the artifacts
+itself: make-common's `rust-release.mk` for
+the static Linux binaries, `.mk/release.mk` for the native macOS binary, the archives, the deb and
+rpm, `checksums.txt` and the cask. Provenance and a signed `release-manifest.json` exist before the
+tag is pushed, and a recovery publishes only bytes that manifest records. A check the release relies
+on must therefore be a job in `ci-result`'s `needs`. Only `main` writes caches (the Rust jobs'
+`rust-cache`, `pre-commit-warmup.yaml`); every other run restores them —
 [`docs/release.md`](docs/release.md#what-ci-proves-for-a-release).
 
 ## What this is
 
-`monmux` is a cross-platform Go CLI that switches **supported monitors** between video inputs, with
-a fail-closed policy: a write happens only when the attached monitor is positively identified as a
-model in the built-in supported-monitor catalog *and* the requested input is explicitly enabled for
-that model — except under the `--unsafe-model` override, the one documented exception, which is
+`monmux` is a cross-platform Rust CLI that switches **supported monitors** between video inputs,
+with a fail-closed policy: a write happens only when the attached monitor is positively identified
+as a model in the built-in supported-monitor catalog *and* the requested input is explicitly enabled
+for that model — except under the `--unsafe-model` override, the one documented exception, which is
 spelled out in invariants 1 and 2 below. Two models are verified so far (LG 38WR85QC-W and Samsung
 G95NC); nothing in the code, CLI, or docs is vendor-specific except the catalog entries and the
 mechanisms they use.
 
 It wraps `ddcutil` on Linux and `m1ddc` on macOS, permanently. There is no native I²C/IOKit backend
 and there never will be one.
+
+monmux 1.0 is a Rust rewrite of the 0.x Go CLI. The record of the port — decisions, deliberate
+differences, the map from every Go test to its Rust replacement — is
+[`docs/internal/rust-port.md`](docs/internal/rust-port.md); what changed for users is
+[`docs/migration.md`](docs/migration.md).
 
 Requirements: [`docs/requirements.md`](docs/requirements.md) — the source document, kept as written.
 
@@ -67,19 +91,23 @@ Documentation, and what each page is for:
 | [`docs/compatibility.md`](docs/compatibility.md) | The catalog, in prose. Its table and notes are generated from the YAML. |
 | [`docs/adding-a-monitor.md`](docs/adding-a-monitor.md) | The procedure for enabling a model or an input. |
 | [`docs/configuration.md`](docs/configuration.md) | The configuration file, the flags, and which wins. |
-| [`docs/json.md`](docs/json.md) | The `--json` contract: every field, what is stable, what is redacted. |
+| [`docs/json.md`](docs/json.md) | The `--json` contract (schema version 1): every field, what is stable, what is redacted. |
 | [`docs/security.md`](docs/security.md) | Threat model, mitigations, trust boundaries, what monmux never does. |
 | [`docs/testing.md`](docs/testing.md) | How the no-exec rule is enforced, and the human hardware checklist. |
-| [`docs/troubleshooting.md`](docs/troubleshooting.md) | Every refusal reason and its fix. |
+| [`docs/troubleshooting.md`](docs/troubleshooting.md) | Every refusal reason and its fix, and exit codes 1 and 64. |
 | [`docs/release.md`](docs/release.md) | What a release produces, how one runs, and how to recover a failed one. |
+| [`docs/migration.md`](docs/migration.md) | What changed from 0.x to 1.0: commands, flags, exit codes, JSON, version, packages. |
+| [`docs/internal/rust-port.md`](docs/internal/rust-port.md) | The port's record: decisions, deliberate differences, test mapping and the completed cutover. |
 | [`CONTRIBUTING.md`](CONTRIBUTING.md) | Prerequisites, workflow, and the catalog evidence rule. |
 
-A change to the catalog is a change to `internal/catalog/models.yaml` followed by
-`make go-generate`, which re-renders both `models_gen.go` and the marked region of
+A change to the catalog is a change to [`catalog/models.yaml`](catalog/models.yaml) followed by
+`make catalog-generate`,
+which re-renders both `src/catalog/models_gen.rs` and the marked region of
 [`docs/compatibility.md`](docs/compatibility.md) — the table and the per-model notes. Commit all
-three. Three tests fail the build if they disagree: one compares each rendered file against a fresh
-rendering of the YAML, and one reads the document back and compares it against the compiled catalog.
-Do not hand-edit inside the markers.
+three. Three tests fail the build if they disagree: two in `crates/catalog-gen/tests/drift.rs`
+compare each rendered file against a fresh rendering of the YAML, and
+`catalog::tests::compatibility` reads the document back and compares it against the compiled
+catalog. Do not hand-edit inside the markers.
 
 Each recorded, not write-enabled model also has an open `Help verify: <Vendor> <Model>` GitHub issue
 whose body copies its values, and nothing checks that copy. A catalog change that enables a model
@@ -89,41 +117,54 @@ the human can update the issue. Agents do not open or edit those issues unprompt
 ## Common commands
 
 ```bash
-make go-build          # build ./dist/monmux for the host OS
-make go-test           # CGO_ENABLED=1 go test -race ./...
-make go-vet
-make go-generate       # re-render internal/catalog/models_gen.go from models.yaml
-make go-build-cross    # compile-check both OS backends (GOOS=linux and GOOS=darwin), whatever the host
-make go-vet-cross      # go vet both, their build-tagged tests included
-make go-lint-cross     # lint both; `make check` only ever lints the host's backend
-make go-lint           # the pinned golangci-lint-full hook over the whole module (host backend)
-make verify-go         # go-build, go-test, go-vet, go-vet-cross, go-lint and go-lint-cross
-make verify-scripts    # the shell tests of the check-* hook scripts (scratch git repositories)
-make verify            # verify-go and verify-scripts
-make go-tidy           # go mod tidy + go mod verify
-make audit-deps        # govulncheck -test over every package (network required); also runs in CI and as a pre-commit hook on go.mod/go.sum changes
+make verify            # everything below, with MONMUX_NO_EXEC=1: verify-rust and verify-scripts
+make verify-rust       # rust-build, rust-fmt-check, rust-clippy (-D warnings), rust-test, rust-doc
+make verify-scripts    # the shell tests of the hook and release scripts (scratch git repositories)
+make rust-dist         # build ./dist/monmux for the host, with the version stamps
+make rust-run ARGS="info"   # run it with the stamps; read-only commands only (HARD RULE)
+make catalog-generate  # re-render models_gen.rs and the docs/compatibility.md region from the YAML
+make catalog-check     # fail if either rendering is stale
+make rust-deny         # cargo-deny: advisories, licences, bans, sources (network)
+make audit-deps        # cargo deny check advisories (network)
 make check             # pre-commit on all files
 make check-stage       # pre-commit on the staging area only
 ```
 
-Single test:
+Tests, one or all, always with the belt on:
 
 ```bash
-go test ./internal/edid -run TestParse -v
+MONMUX_NO_EXEC=1 cargo test --workspace --locked
+MONMUX_NO_EXEC=1 cargo test --workspace --locked edid::tests       # by name
+MONMUX_NO_EXEC=1 cargo test --test cli                              # the CLI integration tests
+MONMUX_UPDATE_GOLDENS=1 MONMUX_NO_EXEC=1 cargo test --test cli goldens   # rewrite the JSON goldens
 ```
 
+The macOS-only code, linted from Linux (compiled, never run):
+
+```bash
+cargo clippy --target aarch64-apple-darwin --workspace --all-targets --all-features --locked -- -D warnings
+```
+
+Release targets, run by `.github/workflows/release.yaml` and CI's `release-dist` job, never needed
+for a change: `rust-release-binaries` (static musl Linux binaries, pinned zig and cargo-zigbuild),
+`release-darwin-binary` (Apple silicon only), `release-dist` (archives, deb and rpm, checksums),
+`release-cask`, `release-nfpm-install` — [`docs/release.md`](docs/release.md).
+
 The Makefile pulls shared snippets from `leinardi/make-common@v1` into `.mk/` on first run. To
-refresh: `make mk-common-update`. Repo-local make targets live in `.mk/cross.mk`,
-`.mk/audit-deps.mk` and `.mk/verify.mk`, never as recipes in the Makefile.
+refresh: `make mk-common-update`. Repo-local make targets live in `.mk/verify.mk`, `.mk/catalog.mk`,
+`.mk/release.mk` and `.mk/audit-deps.mk`, never as recipes in the Makefile. The rust-common pin
+moves with `make rust-pin-bump TAG=vX.Y.Z`.
 
 ### Generated or fetched: never hand-edit
 
-- `internal/catalog/models_gen.go` and the region of `docs/compatibility.md` between the
-  `BEGIN GENERATED` and `END GENERATED` markers: edit `internal/catalog/models.yaml`, then
-  `make go-generate`.
-- `.mk/help.mk`, `.mk/go.mk`, `.mk/pre-commit.mk`, `.mk/.mk-common-version` and
-  `scripts/bootstrap-mk-common.sh`: fetched from make-common; refresh with `make mk-common-update`,
-  and port a change upstream.
+- `src/catalog/models_gen.rs` and the region of `docs/compatibility.md` between the
+  `BEGIN GENERATED` and `END GENERATED` markers: edit `catalog/models.yaml`, then
+  `make catalog-generate`.
+- `tests/testdata/json/*.json`: rewritten by `MONMUX_UPDATE_GOLDENS=1`, reviewed as a contract
+  change ([`tests/testdata/json/README.md`](tests/testdata/json/README.md)).
+- `.mk/help.mk`, `.mk/pre-commit.mk`, `.mk/rust.mk`, `.mk/rust-release.mk`,
+  `.mk/.mk-common-version` and `scripts/bootstrap-mk-common.sh`: fetched from make-common; refresh
+  with `make mk-common-update`, and port a change upstream.
 
 ## Validation matrix
 
@@ -131,55 +172,81 @@ Run before considering an edit done. `make check` applies to every row.
 
 | You edited | Run |
 | --- | --- |
-| `**/*.go` | `make verify-go`, then `make check-stage` |
-| `internal/backend/ddcutil`, `internal/backend/m1ddc`, `internal/backend/select`, or a shared file they use | `make go-build-cross`, `make go-vet-cross`, `make go-lint-cross` (in `verify-go`) |
-| `internal/catalog/models.yaml`, the generator, `internal/catalog/internal/input` | `make go-generate`, commit what it renders, then `make go-test` |
-| `go.mod`, `go.sum` | `make go-tidy`, `make audit-deps` (network), `go test ./test/toolchain/` |
-| `test/**` | `go test -count=1 ./test/...` |
-| `scripts/check-license-headers.sh`, `scripts/lib/**`, their `*.test.sh` | `make verify-scripts`, and the script itself over the tree |
-| `.github/workflows/**` | `pre-commit run actionlint --all-files`, `go test ./test/toolchain/` (pins, vacuous flags) |
-| `.pre-commit-config.yaml`, `Makefile`, `.mk/**` | `make check`, `go test ./test/toolchain/`, `make help` |
-| `.goreleaser.yaml` | the `release-config` CI job (`goreleaser check`) |
-| `**/*.md` | `go test -count=1 ./test/docs/` (relative links and anchors); prose wraps at 100 columns |
-| `scripts/hooks/gofmt-on-edit.sh`, `.claude/settings.json` | shellcheck (in `make check`); edit a `.go` file in Claude Code once |
+| `**/*.rs`, `Cargo.toml`, `Cargo.lock`, `clippy.toml` | `make verify`, then `make check-stage` |
+| `src/backend/ddcutil`, `src/backend/m1ddc`, `src/backend/select.rs`, or anything they use | also the `aarch64-apple-darwin` clippy above: `make verify` on Linux lints only the Linux side |
+| `catalog/models.yaml`, `crates/catalog-gen`, `crates/monmux-input` | `make catalog-generate`, commit what it renders, then `make verify` |
+| `src/cli/**` output, `tests/testdata/json/**` | `MONMUX_NO_EXEC=1 cargo test --test cli`; a golden that changed is a JSON contract change: `docs/json.md`, `docs/migration.md` |
+| `Cargo.toml` dependencies, `Cargo.lock`, `deny.toml` | `make rust-deny` (network), `cargo machete` (the `cargo-machete` hook) |
+| `meta/**` | `MONMUX_NO_EXEC=1 cargo test -p meta` |
+| `scripts/*.sh`, `scripts/lib/**`, their `*.test.sh` | `make verify-scripts`, and the script itself over the tree |
+| `.github/workflows/**` | `pre-commit run actionlint --all-files`, `MONMUX_NO_EXEC=1 cargo test -p meta` (gates, vacuous flags, release pins) |
+| `.pre-commit-config.yaml`, `Makefile`, `.mk/**`, `rust-toolchain.toml` | `make check`, `MONMUX_NO_EXEC=1 cargo test -p meta`, `make help` |
+| `packaging/**`, `.mk/release.mk`, `scripts/release-*.sh`, `scripts/render-cask.sh` | `make verify-scripts`; the `release-dist` CI job builds the packaging path |
+| `**/*.md` | `MONMUX_NO_EXEC=1 cargo test -p meta --test doc_links` (relative links and anchors; the `docs-links` hook); prose wraps at 100 columns |
+| `.claude/settings.json` | `make check` (`check-json`) |
 
-## Package map
+## Module map
 
-- `cmd/monmux` — cobra commands: `info`, `switch`, `catalog list`, `catalog show`, `doctor`,
-  `version`, `completion`. Owns flags, config loading, output formatting, and exit codes.
-- `internal/refusal` — the one typed refusal error used by every layer, with the reason enum and the
-  rendered message.
-- `internal/edid` — EDID block-0 parser producing an `Identity`. Carries no raw EDID bytes.
-- `internal/catalog` — the supported-monitor catalog, the `Input` name (a connector kind plus an
-  optional port number), the `Kind`, `Mechanism` and `Grade` enums, and the opaque `Operation` (a
-  mechanism plus a 16-bit value). The catalog is written in `models.yaml` and rendered into the
-  committed `models_gen.go` by `make go-generate`; a test fails the build if the two disagree.
-  `internal/catalog/internal/generate` is that renderer, and it deliberately does not import
-  `internal/catalog`, so a deleted or corrupt `models_gen.go` can still be regenerated.
-  `internal/catalog/internal/generate/cmd/relnotes` sits in the same tree and on the same rule: it
-  compares two `models.yaml` files and prints the catalog section of the release notes, plus the
-  `enabled=` line the release workflow turns into the "a catalog enabling is never a patch" rule —
-  [`docs/release.md`](docs/release.md).
-- `internal/catalog/internal/input` — the grammar of an input name: the closed list of connector
-  kinds, the parser, the labels and the ordering. A shared leaf, imported by both `internal/catalog`
-  and the generator, so the two agree on what a name is without the generator importing the package
-  whose source it writes.
-- `internal/policy` — pure decision logic: displays plus request in, `Decision` or refusal out. No
-  I/O. It holds the assume path too: `Request.AssumeModel` is what `--unsafe-model` sets, and
-  `Decision.Assumed` is what makes the CLI warn.
-- `internal/backend` — the `Backend` interface plus the `Display`, `Command` and `Check` types, the
-  shared tool-path trust check (`toolpath.go`), the shared doctor check helpers (`check.go`) and the
-  `Fake` backend the app and CLI tests drive. Imports no backend subpackage.
-- `internal/backend/exec` — the `Runner` interface, the real runner (with the no-exec guard) and the
-  recording fake.
-- `internal/backend/select` — picks the backend by `runtime.GOOS`.
-- `internal/backend/ddcutil` — Linux backend (`//go:build linux`).
-- `internal/backend/m1ddc` — macOS backend (`//go:build darwin`), with the output parser and every
-  decision taken from it in tag-free `parse.go` and `decide.go`, unit-tested on Linux.
-- `internal/app` — orchestration: preflight, enumerate, resolve, ready, plan, execute; and `Info`,
+The workspace is one package, `monmux` (a library and a binary), plus `crates/monmux-input`,
+`crates/catalog-gen` and `meta`.
+
+- `src/main.rs`, `src/bin_support/` — the binary: production wiring only (`wiring.rs`: the
+  configuration path, `PATH`, `backend::select`, the build stamps from `buildinfo!`) and
+  `SystemRunner` (`system_runner.rs`), the one place a process is started. Not part of the
+  library; nothing else may name it.
+- `src/lib.rs` — the library: everything below. It holds no real runner and no production
+  dependency factory.
+- `src/cli/` — clap derive (`args.rs`): `info`, `switch`, `catalog list`, `catalog show`,
+  `doctor`, `version`, `completions`. Owns configuration loading, flag-over-file precedence, the
+  text and JSON renderers (`render/`), the rejected-command-line path (`usage.rs`) and exit codes.
+  `run(args, Deps) -> Exit` is the whole program; `Deps` (configuration source, backend factory,
+  build stamps, stdout, stderr) has no default.
+- `src/refusal.rs` — the one refusal type, `Refusal`, with the `Reason` enum (kebab-case) and the
+  rendered message, which ends with `No DDC write was performed.`.
+- `src/edid.rs` — EDID block-0 parser producing an `Identity`. Carries no raw EDID bytes; absent
+  fields are `None`.
+- `src/catalog/` — the supported-monitor catalog, the `Mechanism` and `Grade` enums, `Model`,
+  `Match`, and the opaque `Operation` (a mechanism plus a 16-bit value) with fields private to
+  the module. `models_gen.rs` is generated by `crates/catalog-gen` from the YAML; the drift test
+  fails the build if the two disagree.
+- `src/policy.rs` — pure decision logic: displays plus request in, `Decision` or refusal out. No
+  I/O. `Request::assume_model` is what `--unsafe-model` sets (an `Option<&Model>`, looked up by the
+  CLI with `catalog::find`), and `Decision::assumed` is what makes the CLI warn. Only `resolve`
+  makes a `Decision`.
+- `src/backend/` — the `Backend` trait, `Display`, `Status`, `Command`, `Check`,
+  `ExecuteError` (`Refused` or `Failed`), `validate_operation`, the tool-path trust check
+  (`toolpath.rs`), the doctor check helpers (`check.rs`) and the `Fake` backend (`fake.rs`). Names
+  no backend implementation.
+- `src/backend/exec/` — the `Runner` trait, `Execution` (`NotStarted` or `Started`), the
+  `execution_disabled` guard and `RecordingRunner` (`fake.rs`).
+- `src/backend/select.rs` — picks the backend by `cfg(target_os)`; any other OS is refused with
+  `backend-unavailable`.
+- `src/backend/ddcutil/` — Linux backend: `system` is `#[cfg(target_os = "linux")]`; `arguments`
+  and `detect` (the `ddcutil detect` parser) are compiled and tested everywhere.
+- `src/backend/m1ddc/` — macOS backend: `system` is `#[cfg(target_os = "macos")]`; `parse` and
+  `decide` are compiled and tested everywhere.
+- `src/app/` — orchestration: preflight, enumerate, resolve, ready, plan, execute
+  (`app::switch`, returning `SwitchError::Refused`, `Failed` or `Warning`); and `app::info`,
   which never writes.
-- `internal/config` — the three-key configuration file (`serial`, `ddcutil_path`, `m1ddc_path`).
-  Unknown keys are an error.
+- `src/config.rs` — the three-key configuration file (`serial`, `ddcutil_path`, `m1ddc_path`),
+  read through rust-common's `config-layer`. Unknown keys, duplicate keys and non-text values are
+  errors.
+- `src/lexical.rs` — `clean`, Go's `filepath.Clean` on Unix: the configuration path and a tool
+  path are cleaned lexically, before any symlink is followed, as 0.x cleaned them.
+- `crates/monmux-input/` — the grammar of an input name: the closed list of connector kinds, the
+  parser, the labels and the ordering. Shared by the catalog and the generator, so the two agree on
+  what a name is.
+- `crates/catalog-gen/` — the bins `catalog-gen` (YAML to `models_gen.rs` and the generated region
+  of `docs/compatibility.md`) and `relnotes` (the catalog section of the release notes and the
+  `enabled=` line the release turns into the "a catalog enabling is never a patch" rule —
+  [`docs/release.md`](docs/release.md)). Never depends on `monmux`, so a deleted or corrupt
+  `models_gen.rs` can still be regenerated; `monmux` dev-depends on it.
+- `meta/` — repository meta-tests, reading files only (rust-common's `repo-meta`): workspace lints,
+  toolchain, rust-common pins, CI gates, vacuous flags, release pins, `no_exec`, and the Markdown
+  link check (`doc_links`).
+- `tests/cli/` — integration tests driving `monmux::cli::run` in-process through `World`
+  (`world.rs`), with the JSON goldens in `goldens.rs`. `tests/testdata/` holds the EDID, the
+  ddcutil and m1ddc captures, the argv goldens and the JSON goldens; synthetic serials only.
 
 ## Fail-closed invariants
 
@@ -194,34 +261,38 @@ Do not weaken any of these. They are the reason the tool exists.
    override that picked for you would write an unverified value to the wrong monitor.
 2. **Enabled inputs only.** An input is writable only if the matched model explicitly enables it,
    with recorded evidence. A model with no identities is never matched and therefore never written
-   to. `--unsafe-model` is the documented exception here too: it reaches `Model.UnsafeOperation`,
+   to. `--unsafe-model` is the documented exception here too: it reaches `Model::unsafe_operation`,
    which ignores `write_enabled`. It ignores nothing else — an input the named entry does not record
    has no value at all, and is still refused with `input-not-enabled`.
-3. **Re-verify at the last moment.** `Execute` re-reads the identity (sysfs EDID and bus on Linux,
+3. **Re-verify at the last moment.** `execute` re-reads the identity (sysfs EDID and bus on Linux,
    the bus from sysfs — the single I²C adapter under the connector, else the `ddc` link — or, when
    sysfs names no single bus, from `ddcutil detect`; `display list detailed` on macOS) and refuses
    with `identity-changed` if anything moved since enumeration.
-4. **Refuse loudly, write never.** Every refusal path returns a `refusal.Refusal` whose message ends
-   with `No DDC write was performed.` and exits with code 2. Only code 1 (tool/exec error) may leave
-   the write status unknown, and it says so explicitly.
+4. **Refuse loudly, write never.** Every refusal path returns a `Refusal` whose message ends with
+   `No DDC write was performed.` and exits with code 2. Only code 1 (tool/exec error) may leave the
+   write status unknown, and it says so explicitly. The line between them is `Execution`:
+   `NotStarted` (the guard refused, or the spawn failed) is a refusal; anything `Started` that did
+   not succeed — a non-zero exit, a signal, an unreadable output — is `ExecuteError::Failed`, exit
+   1. `NotStarted` is recognised positively, never inferred from a missing exit code.
 5. **Never fall back.** If the chosen mechanism is not implemented by the backend, refuse with
    `invalid-operation`. Do not try another mechanism, another VCP code, or another value.
 6. **Redact by default.** Serial numbers, serial strings, raw EDID hex and macOS UUIDs are masked in
-   all output unless `--show-serial` is passed.
+   all output unless `--show-serial` is passed. On a command line that does not parse, they are
+   masked whatever it says: `--show-serial` counts only once clap has parsed it as the flag.
 
 ## Two rules that keep the blast radius small
 
 **Never add a raw VCP command.** No code path may take a VCP code or value from a flag, a config
 file, an environment variable, or any other input. `--unsafe-model` does not weaken this: it selects
 a compiled-in entry by name and cannot invent one, so the bytes still come from the catalog, and no
-configuration key can arm it. The only bytes that reach a monitor come from a `catalog.Operation`
-built by the catalog's package-private constructor from a compiled-in table entry with graded
-evidence. Adding an input or a model means editing `internal/catalog/models.yaml`, supplying the
-evidence, and running `make go-generate` to re-render `models_gen.go` — commit both — see
-[`docs/adding-a-monitor.md`](docs/adding-a-monitor.md). A new connector *kind* is the one exception:
-the kinds are a closed list in `internal/catalog/internal/input`, so a monitor with an input nobody
-has named yet is a Go change there, added with the first model that needs it. A new *port* of a kind
-that already exists (`hdmi3`, `usb-c2`) is only a YAML edit. The YAML is a build input read at
+configuration key can arm it. The only bytes that reach a monitor come from a `catalog::Operation`,
+which only the `catalog` module can build, from a compiled-in table entry with graded evidence.
+Adding an input or a model means editing the catalog YAML, supplying the evidence, and running
+`make catalog-generate` to re-render `models_gen.rs` — commit both — see
+[`docs/adding-a-monitor.md`](docs/adding-a-monitor.md). A new connector *kind* is the one
+exception: the kinds are a closed list in `crates/monmux-input`, so a monitor with an input nobody
+has named yet is a Rust change there, added with the first model that needs it. A new *port* of a
+kind that already exists (`hdmi3`, `usb-c2`) is only a YAML edit. The YAML is a build input read at
 development time only: the binary contains no catalog parser and reads no catalog file at run time.
 
 A `Mechanism` is added the same way, together with the first model that needs it, and a **disabled**
@@ -232,33 +303,47 @@ done with the [`docs/testing.md`](docs/testing.md) checklist, not a routine cata
 mechanisms are past that point, on both backends: `vcp-input-source` with the Samsung G95NC,
 verified through m1ddc and ddcutil.
 
-**Backends only execute a `Command` produced by `Plan`.** `Command` is returned by `Plan` for
-display only and is never accepted as input by any method. `Execute` takes the `catalog.Operation`,
-not a `Command`, and rebuilds the invocation through the same private planner that `Plan` uses, so
-no caller can hand a backend an arbitrary executable or arguments. What `--dry-run` prints is what a
-real run executes, by construction.
+**Backends only execute a `Command` produced by `plan`.** `Command` is returned by `plan` for
+display only and is never accepted as input by any method of the `Backend` trait (a test reads the
+trait's signatures to keep it so). `execute` takes the `catalog::Operation`, not a `Command`, and
+rebuilds the invocation through the same private planner that `plan` uses, so no caller can hand a
+backend an arbitrary executable or arguments. What `--dry-run` prints is what a real run executes,
+by construction.
 
 ## Conventions worth knowing
 
-- Go style is enforced by `.golangci.yaml` (golangci-lint v2, `default: all`). The rules are written
-  out in `.agents/skills/go-style-guide/SKILL.md`; read it before writing Go.
-- Only the two backends carry build tags. Everything else must compile for both `GOOS=linux` and
-  `GOOS=darwin`; keep OS-independent logic (parsers especially) in tag-free files so it can be
-  unit-tested on either host.
-- Version strings (`version`, `commit`, `date`) live in `cmd/monmux/version.go` and are filled by
-  `-ldflags -X main.version=...` from `GO_LDFLAGS` in `.mk/go.mk`.
-- Every Go and shell file, the Makefile and the repo-local `.mk` fragments start with the Apache 2.0
-  header from `.idea/copyright/Apache_2_0.xml`, dated by the file's first commit.
+- Rust style is enforced by `[workspace.lints]` in `Cargo.toml` (clippy `pedantic`, `unsafe_code`
+  forbidden, `unwrap_used`, `expect_used`, `print_stdout`, `print_stderr`,
+  `wildcard_enum_match_arm`, `allow_attributes` denied) and `clippy.toml`, warnings as errors. The
+  rules are written out in `.agents/skills/rust-style-guide/SKILL.md`; read it before writing Rust.
+- Only the code that needs an operating system carries `#[cfg(target_os = ...)]`. Everything else
+  compiles and is tested on Linux and macOS; keep OS-independent logic (parsers especially) outside
+  it so it can be unit-tested on either host.
+- The library reads no environment: `PATH`, `XDG_CONFIG_HOME` and `HOME` are read by the binary's
+  wiring and passed in.
+- Version strings come from `service-kit`'s `buildinfo!` in the binary's wiring, stamped through
+  `MONMUX_VERSION`, `MONMUX_COMMIT` and `MONMUX_DATE` at compile time (make-common's
+  `RUST_STAMP_PREFIX`), and reach the library through `Deps::build`.
+- Every Rust and shell file, the Makefile and the repo-local `.mk` fragments start with the Apache
+  2.0 header from `.idea/copyright/Apache_2_0.xml`, dated by the file's first commit.
   `scripts/check-license-headers.sh` enforces it as an always-run pre-commit hook; make-common's
   fetched files are exempt.
-- The meta-tests under `test/` (the Go line and linter pins, flags that make a gate pass on
-  nothing, Markdown links) read files only. The hook scripts are tested by shell tests against
-  scratch git repositories (`make verify-scripts`), because no Go test starts a process.
+- The meta-tests under `meta/` read files only; they use none of `repo-meta`'s helpers that run
+  git or cargo. The hook and release scripts are tested by shell tests against scratch git
+  repositories (`make verify-scripts`), because no Rust test starts a process.
 - Test fixtures contain synthetic serials and UUIDs only, from a fixed allowlist that a test
-  enforces. Never commit a real serial. The whitespace pre-commit hooks skip `testdata/`, so a
-  capture keeps the bytes the real tool produced.
+  enforces over `tests/testdata/`. Never commit a real serial. The whitespace pre-commit hooks skip
+  `testdata/`, so a capture keeps the bytes the real tool produced.
 - Exit codes are part of the interface: `0` sent, `2` refused with nothing written, `1` the tool ran
-  and failed or the request could not be made. Only a refusal may promise that nothing was written.
+  and failed or the request could not be made, `64` (`EX_USAGE`) the command line did not parse or
+  an argument names nothing, before anything was opened. Only a refusal may promise that nothing was
+  written after looking; a `64` never looked.
+- The JSON contract is schema version 1 ([`docs/json.md`](docs/json.md)): every document carries
+  `schemaVersion`, absent values are omitted, serials are omitted when withheld with
+  `"redacted": true`, `error` is `{kind, message}`. The goldens under `tests/testdata/json/` pin
+  it, and the GNOME extension copies them.
+- A rejected command line's message is built by monmux from clap's `ErrorKind` and the argument's
+  name, never from clap's rendered text, and never echoes a value.
 - A read-only command that fails is worded as a diagnostic, not as a refused write: `info` and
   `doctor` print their report and then one line naming the check that stopped them.
 
@@ -267,24 +352,29 @@ real run executes, by construction.
 Skills live in `.agents/skills/` (symlinked as `.claude/skills`). Load them before the work, not
 after review:
 
-- `go-style-guide` — before any `.go` edit.
+- `rust-style-guide` — before any `.rs` edit.
 - `adversarial-review` — for any review request ("review my diff", "is this ready to merge").
 
 ## Commit messages
 
-All commits MUST be Conventional Commits 1.0.0 **with a scope**:
-`<type>(<scope>)[!]: <description>`, optional blank-line body and footers. Enforced by the
-`conventional-pre-commit` `commit-msg` hook (`--force-scope`) and by the `conventional-commits` CI
-job. Types: `feat`, `fix`, `docs`, `test`, `refactor`, `perf`, `build`, `ci`, `chore`, `style`,
-`revert`. Breaking changes use `!` before `:` or a `BREAKING CHANGE:` footer. goreleaser builds the
-changelog from these subjects: `feat`/`fix` with the `catalog` scope go under "Catalog", other
-`feat` under "Features", other `fix` under "Bug fixes", and `docs`, `chore`, `ci`, `test` and
-`style` are left out. Examples: `feat(cli): add switch --json`,
-`fix(release): emit postflight_steps in the Homebrew cask`.
+All commits MUST be Conventional Commits 1.0.0 **with a scope**: `<type>(<scope>)[!]:
+<description>`, optional blank-line body and footers. Enforced by the `conventional-pre-commit`
+`commit-msg` hook (`--force-scope`) and by the `conventional-commits` CI job. Types: `feat`, `fix`,
+`docs`, `test`, `refactor`, `perf`, `build`, `ci`, `chore`, `style`, `revert`. Breaking changes use
+`!` before `:` or a `BREAKING CHANGE:` footer. `scripts/release-notes.sh` builds the changelog from
+these subjects: `feat`/`fix` with the `catalog` scope go under "Catalog", other `feat` under
+"Features", other `fix` under "Bug fixes", and `docs`, `chore`, `ci`, `test` and `style` are left
+out. Examples: `feat(cli): add switch --json`, `fix(release): emit postflight_steps in the Homebrew
+cask`.
 
-The cask commit goreleaser pushes to `leinardi/homebrew-tap` (`chore(cask): ...` in
-`.goreleaser.yaml`) must stay conventional and scoped too: the tap's history is checked the same
-way.
+The cask commit the release workflow pushes to `leinardi/homebrew-tap` (`chore(cask): monmux <tag>`
+in `.github/workflows/release.yaml`) must stay conventional and scoped too: the tap's history is
+checked the same way.
+
+During the Rust port every commit on the port's branches used a type that does not release
+(`build`, `test`, `ci`, `chore`, `docs`, `refactor`); the one releasing commit was the cutover,
+`feat(cli)!: replace the Go implementation with Rust` with a `BREAKING CHANGE:` footer, which
+makes v1.0.0.
 
 Release versions are derived by `svu` from the commits since the last tag, so a wrong type ships a
 wrong version:

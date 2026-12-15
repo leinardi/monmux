@@ -4,76 +4,94 @@ monmux switches a monitor between video inputs by running an external tool — `
 `m1ddc` on macOS. It speaks no I²C and no IOKit itself. Almost everything in this document is about
 the one question that matters: what stops the wrong bytes reaching a monitor.
 
-## Packages
+## Modules
 
-| Package | What it is |
+monmux is one Rust package, `monmux`, with a library and a binary, plus two helper crates.
+
+| Module | What it is |
 | --- | --- |
-| `internal/edid` | Parses EDID block 0 into an identity: manufacturer, product code, serials, model name. No raw bytes leave it. |
-| `internal/refusal` | The one refusal error, its closed set of reasons, and the message template every refusal renders through. |
-| `internal/catalog` | The supported-monitor catalog, written in YAML and rendered to Go. Which models, which inputs, which value, why. |
-| `internal/policy` | Pure decision: given the attached displays and a request, which display and which operation — or which refusal. |
-| `internal/backend` | What a backend *is*: `Display`, `Command`, `Check`, the `Backend` interface, and the shared tool-path trust check. |
-| `internal/backend/exec` | The only place monmux runs an external program, and the fake that lets tests observe invocations without performing them. |
-| `internal/backend/ddcutil` | The Linux backend (`//go:build linux`). |
-| `internal/backend/m1ddc` | The macOS backend (`//go:build darwin`); its parser and decisions carry no build tag and are tested everywhere. |
-| `internal/backend/select` | Chooses the backend from the operating system. There is no override. |
-| `internal/app` | Orchestration: the steps of a switch, in the one order they may happen in. |
-| `internal/config` | The three-key configuration file. |
-| `cmd/monmux` | The CLI: `info`, `switch`, `doctor`, `version`, `completion`. |
+| `src/edid.rs` | Parses EDID block 0 into an identity: manufacturer, product code, serials, model name. No raw bytes leave it. |
+| `src/refusal.rs` | The one refusal type, its closed set of reasons, and the message template every refusal renders through. |
+| `src/catalog/` | The supported-monitor catalog, written in YAML and rendered to Rust. Which models, which inputs, which value, why. |
+| `src/policy.rs` | Pure decision: given the attached displays and a request, which display and which operation — or which refusal. |
+| `src/backend/` | What a backend *is*: `Display`, `Command`, `Check`, the `Backend` trait, `ExecuteError`, the shared tool-path trust check, and the fake backend. |
+| `src/backend/exec/` | The `Runner` trait, `Execution`, and the recording runner that lets tests observe invocations without performing them. |
+| `src/backend/ddcutil/` | The Linux backend; its argument builder and its `ddcutil detect` parser are compiled and tested everywhere. |
+| `src/backend/m1ddc/` | The macOS backend; its parser and decisions are compiled and tested everywhere. |
+| `src/backend/select.rs` | Chooses the backend from the operating system. There is no override. |
+| `src/app/` | Orchestration: the steps of a switch, in the one order they may happen in; and `info`, which never writes. |
+| `src/config.rs` | The three-key configuration file. |
+| `src/cli/` | The CLI: `info`, `switch`, `catalog`, `doctor`, `version`, `completions`. Flags, output, exit codes. |
+| `src/main.rs`, `src/bin_support/` | The binary: the real runner, the one place monmux starts a process, and the production wiring. Not part of the library. |
+| `crates/monmux-input/` | The grammar of an input name, shared by the catalog and its generator. |
+| `crates/catalog-gen/` | The catalog generator and the release-notes tool; development-time only, never linked into the binary. |
 
-The dependency direction is one-way. `internal/backend` imports no backend implementation, which is
+The dependency direction is one-way. `src/backend/mod.rs` names no backend implementation, which is
 what lets the decision layers depend on the vocabulary without depending on `ddcutil` or `m1ddc`.
+The library holds no way to start a process: `cli::run` takes everything it reaches outside itself
+— the configuration source, the backend factory, the build stamps, stdout and stderr — as an
+explicit `Deps`, and only the binary builds the real one.
 
 ## A switch, end to end
 
 ```mermaid
 sequenceDiagram
-    participant CLI as cmd/monmux
-    participant App as internal/app
+    participant CLI as cli
+    participant App as app
     participant Backend as backend (ddcutil / m1ddc)
-    participant Policy as internal/policy
+    participant Policy as policy
     participant Tool as ddcutil / m1ddc
 
-    CLI->>App: Switch(input, serial, dry-run)
-    App->>Backend: Preflight()
+    CLI->>App: switch(input, serial, dry-run)
+    App->>Backend: preflight()
     Backend->>Tool: read-only probe (version, options, display list)
-    App->>Backend: Enumerate()
+    App->>Backend: enumerate()
     Backend-->>App: displays, each with an identity and a status
-    App->>Policy: Resolve(displays, request)
-    Policy-->>App: Decision{display, model, operation}
-    App->>Backend: Ready(display)
-    App->>Backend: Plan(display, operation)
+    App->>Policy: resolve(displays, request)
+    Policy-->>App: Decision {display, model, operation}
+    App->>Backend: ready(display)
+    App->>Backend: plan(display, operation)
     Backend-->>App: Command (shown by --dry-run)
-    App->>Backend: Execute(display, operation)
+    App->>Backend: execute(display, operation)
     Backend->>Backend: re-verify identity
     Backend->>Tool: run once
 ```
 
-Every step before `Execute` that fails produces a refusal, and a refusal means nothing was written.
+Every step before `execute` that fails produces a refusal, and a refusal means nothing was written.
 Once the tool has been started that is no longer true, and monmux says so instead: an error from a
 tool that ran ends with "Whether the input-switch command reached the monitor is unknown."
+
+The difference is carried by types, not read from text. A runner answers with an `Execution`:
+`NotStarted` when the guard refused to run anything or the operating system could not start the
+program, and `Started` for anything after a successful start, whatever its exit code, a signal or
+a failed read of its output. `Backend::execute` turns the first into `ExecuteError::Refused` (exit
+`2`) and the second, unless it succeeded, into `ExecuteError::Failed` (exit `1`). `NotStarted` is
+recognised positively and never inferred from a missing exit code, so a tool killed by a signal is
+never reported as one that did not run.
 
 ## The five things that make this safe
 
 ### 1. An operation can only come from the catalog
 
-`catalog.Operation` carries the mechanism and the 16-bit value to write — a SetVCP sends an SH/SL
-pair — and its fields are unexported. Its constructor is package-private, so the only operations
-that exist are the ones compiled in from the catalog. The catalog is written in
-`internal/catalog/models.yaml` and rendered into the committed `models_gen.go` by
-`make go-generate`; the rendering happens at development time, so the binary contains no catalog
-parser and reads no catalog file at run time, and a test fails the build if the two files disagree.
-The zero value is invalid, and every backend rejects it with `invalid-operation`. There is no code
-path that turns a number a user typed into an operation — the CLI takes symbolic inputs, a connector
-kind such as `dp` or `hdmi` optionally numbered such as `hdmi2`, and nothing else.
+`catalog::Operation` carries the mechanism and the 16-bit value to write — a SetVCP sends an SH/SL
+pair — and its fields are private to the `catalog` module. Only the catalog builds one, so the only
+operations that exist are the ones compiled in from the catalog. The catalog is written in
+[`catalog/models.yaml`](../catalog/models.yaml) and rendered into the committed
+`src/catalog/models_gen.rs` by `make catalog-generate`; the rendering happens at development time,
+so the binary contains no catalog parser and reads no catalog file at run time, and a test fails the
+build if the two files disagree. There is no invalid `Operation`: a lookup that finds nothing
+writable returns `None`, and a `Mechanism` outside the closed enum cannot be written down. There is
+no code path that turns a number a user typed into an operation — the CLI takes symbolic inputs, a
+connector kind such as `dp` or `hdmi` optionally numbered such as `hdmi2`, and nothing else.
 
 ### 2. A command cannot be forged
 
-`Backend.Plan` returns a `Command` for display; no method on the interface accepts one. `Execute` is
-given the `catalog.Operation` and rebuilds the invocation through the same private planner `Plan`
+`Backend::plan` returns a `Command` for display; no method of the trait accepts one. `execute` is
+given the `catalog::Operation` and rebuilds the invocation through the same private planner `plan`
 used. So no caller can hand a backend an executable or an argument list of its choosing, and what
-`--dry-run` prints is produced by the same function that performs the real run. A test walks the
-interface by reflection to keep it that way.
+`--dry-run` prints is produced by the same function that performs the real run. A test reads the
+trait's method signatures and fails if any parameter names `Command`, however wrapped, to keep it
+that way.
 
 ### 3. The identity is re-verified immediately before the write
 
@@ -88,7 +106,7 @@ monitor on that bus is no longer the one monmux identified.
 
 ### 4. A mechanism is a per-model property, never a fallback
 
-`catalog.Mechanism` is a closed enum with two values: `lg-alt-input`, the LG side channel — source
+`catalog::Mechanism` is a closed enum with two values: `lg-alt-input`, the LG side channel — source
 address `0x50`, VCP `0xF4`, no verification — and `vcp-input-source`, the standard Input Source
 feature — the ordinary source address, VCP `0x60`, no verification. It is the extension point for
 other vendors, and a mechanism is added only together with the first evidenced model that needs it,

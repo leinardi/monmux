@@ -37,8 +37,6 @@ const GATES: CiGates<'static> = CiGates {
         "yamllint",
     ],
     skipped_hook_runners: &[
-        ("go-test-repo-mod", "test"),
-        ("audit-deps-go", "govulncheck"),
         ("cargo-fmt", "rust-linux"),
         ("cargo-clippy", "rust-linux"),
         ("cargo-doc", "rust-linux"),

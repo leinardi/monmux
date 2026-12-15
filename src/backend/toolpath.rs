@@ -26,6 +26,7 @@ use std::path::{Path, PathBuf};
 
 use sha2::{Digest, Sha256};
 
+use crate::lexical::clean;
 use crate::refusal::{Reason, Refusal};
 
 /// The write bits for group and other. A tool anyone can rewrite is not a tool monmux is willing to
@@ -38,7 +39,8 @@ const EXECUTABLE: u32 = 0o111;
 /// Finds the binary a backend wraps and decides whether it can be trusted enough to run.
 ///
 /// It takes `configured`, the absolute path from the configuration key `config_key`, or else looks
-/// `binary` up in `search_path`, the value of PATH the caller read; it then follows symlinks and
+/// `binary` up in `search_path`, the value of PATH the caller read; it then cleans the path
+/// lexically, as 0.x did, follows symlinks and
 /// refuses anything that is not a plain file, or that either it or its directory lets somebody other
 /// than its owner rewrite. The path it returns is the resolved one, and every later call runs it
 /// directly.
@@ -66,6 +68,10 @@ pub fn resolve_tool(
         }
         None => look_up(binary, search_path)?,
     };
+    // Cleaned lexically first, as Go's filepath.Abs and exec.LookPath's filepath.Join cleaned it:
+    // `/opt/x/link/../bin/ddcutil` is `/opt/x/bin/ddcutil`, the executable 0.x ran, where the
+    // filesystem would follow `link` and take its target's parent instead.
+    let candidate = clean(&candidate);
     // A symlink from a safe directory into a writable one is exactly the case these checks exist
     // for, so judge the file the link actually resolves to.
     let resolved = fs::canonicalize(&candidate).map_err(|error| {

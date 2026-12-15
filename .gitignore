@@ -7,27 +7,10 @@
 # --- Rust build outputs ---
 /target/
 
-# --- Go build outputs ---
+# --- Release outputs ---
 /dist/
 # The release notes the release workflow generates from models.yaml
 /dist-notes/
-/bin/
-/build/
-/coverage.out
-/coverage.html
-*.test
-*.out
-*.prof
-*.pprof
-*.coverprofile
-profile.*
-
-# Go workspaces (if you ever use them)
-go.work
-go.work.sum
-
-# Vendoring (if you ever run go mod vendor)
-vendor/
 
 # Other editors
 .vscode/

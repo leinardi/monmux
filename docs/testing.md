@@ -13,38 +13,44 @@ Both halves of that are enforced in code, not left to discipline.
 
 ## How the no-exec rule is enforced
 
-`internal/backend/exec` is the only package in monmux that starts a process, and the real runner
-refuses to:
+Cargo links an integration test against the library compiled without `cfg(test)`, so a guard that
+only switched on in test builds would not cover the tests that matter most. The guard is structural
+instead, in four layers:
 
-```go
-func ExecutionDisabled() error {
-    if testing.Testing() {
-        return fmt.Errorf("%w: running under a test binary", ErrExecutionDisabled)
-    }
-
-    if os.Getenv(NoExecEnv) == "1" {
-        return fmt.Errorf("%w: %s=1 is set", ErrExecutionDisabled, NoExecEnv)
-    }
-
-    return nil
-}
-```
-
-The check is inside `Run`, not at construction time, so no code path can hold a runner that was
-built before the check. A test that constructs the real runner and asks it to run something gets an
-error, not a subprocess. `MONMUX_NO_EXEC=1` is the same guard for scripts and one-off runs, and it
-is useful for looking at monmux's behaviour on a machine you would rather it did not touch.
-
-From the outside, `TestNoTestFileCanStartAProcess` walks every `_test.go` in the repository and
-fails the build if one imports `os/exec` or so much as names the real runner's constructor. Two
-files are allowed to name the constructor — the guard's own test and the runner's — and only while
-they still assert that execution is refused.
+1. **The real runner is not in the library.** `SystemRunner`, the only code in monmux that starts a
+   process, lives in [`src/bin_support/system_runner.rs`](../src/bin_support/system_runner.rs), a
+   module declared from `src/main.rs` and compiled into the binary only. An integration test, the
+   meta crate and the helper crates cannot name it. `cli::run` takes an explicit `Deps` — the
+   configuration source, the backend factory, the build stamps, stdout and stderr — which has no
+   `Default` and no production constructor in the library, so a test hands it fakes because there is
+   nothing else to hand it.
+2. **One spawn site.** `clippy.toml` bans `std::process::Command::new` through
+   `disallowed_methods`, which the workspace denies; the single call, in `SystemRunner`, carries
+   the one `#[expect(clippy::disallowed_methods, reason = ...)]` that silences it.
+3. **Runtime refusal.** `SystemRunner` refuses to start anything when `cfg!(test)` is true (the
+   binary's own unit tests) or when `MONMUX_NO_EXEC` is set to anything at all. `make verify`, the
+   `cargo-test` pre-commit hook and the Rust CI jobs set `MONMUX_NO_EXEC=1`, and a unit test of the
+   binary proves the refusal with the variable unset. The refusal is an `Execution::NotStarted`,
+   never a process. `MONMUX_NO_EXEC=1` is also useful for looking at monmux's behaviour on a
+   machine you would rather it did not touch: every tool it would run reports that it did not start.
+4. **No test launches the binary.** [`meta/tests/no_exec.rs`](../meta/tests/no_exec.rs), a scan that
+   reads files and starts nothing, fails the build if any file under `tests/`, `meta/` or
+   `crates/`, or any `#[cfg(test)]` module or doctest, names `std::process`, `Command::new`,
+   `CARGO_BIN_EXE_`, `assert_cmd`, `escargot`, `trycmd`, `snapbox::cmd` or `bin_support`, and if the
+   library names the real runner. It also proves, on planted examples, that each of those is caught.
 
 ## What the tests are
 
-**Unit tests, everywhere.** The pure layers — `edid`, `catalog`, `policy`, `refusal`, `config` — are
-tested directly. The backends are tested through a recording fake runner that answers from captured
-output and records what it was asked to run.
+**Unit tests, everywhere.** The pure layers — `edid`, `catalog`, `policy`, `refusal`, `config`,
+`monmux-input` — are tested directly. The backends are tested through `RecordingRunner`
+(`src/backend/exec/fake.rs`), which answers from captured output, records what it was asked to run,
+and panics on a call nobody scripted, so a test cannot pass on an answer nobody wrote. The app and
+the CLI are tested through `backend::Fake`, which runs nothing at all.
+
+**Process-start cases.** Each backend is tested with a tool that could not be started (a refusal,
+nothing written), one that exited non-zero, one a signal killed and one whose output could not be
+read (all three `failed`, write status unknown, exit `1`). That pins the difference between
+`Execution::NotStarted` and `Execution::Started` — see [architecture.md](architecture.md).
 
 **Golden command tests.** Each backend has a test pinning the exact arguments it produces for each
 write-enabled model, byte for byte — the LG on `lg-alt-input`, and the Samsung G95NC on
@@ -58,20 +64,26 @@ m1ddc display <UUID> set input 17
 ```
 
 These exist so that a refactor cannot quietly change what reaches a monitor. If the bytes change,
-the test fails and somebody has to say why in a commit message.
+the test fails and somebody has to say why in a commit message. The planned command for every
+fixture display and every enabled input is also committed under
+[`tests/testdata/argv/`](../tests/testdata/argv/README.md), frozen from the 0.x Go implementation
+and asserted by the Rust suite, so 1.0 is held to the bytes 0.x sent.
 
-Each backend also has a table pinning the argv its private `arguments()` builder produces for a
-mechanism and a value — the `vcp-input-source` invocation, and the one catalog value that does not
-fit in a byte. That table can render argv the catalog does not enable, which is deliberately less
-power than it sounds: there is still no exported way to build a `catalog.Operation`, so a test can
-print an invocation and still not make a backend run one. A mechanism with no write-enabled model
-has no end-to-end `Plan` test, and cannot: the first pull request that enables such a model adds it,
-as the G95NC's did for `vcp-input-source`. The ddcutil one runs against a synthetic G95NC EDID,
-the LG fixture with its manufacturer, product code and model name rewritten, because no G95NC EDID
-has been captured.
+Each backend also has a table pinning the argv its private argument builder produces for a mechanism
+and a value — the `vcp-input-source` invocation, and the one catalog value that does not fit in a
+byte. That table can render argv the catalog does not enable, which is deliberately less power than
+it sounds: an `Operation` can still only come from the catalog, so a test can print an invocation
+and still not make a backend run one. A mechanism with no write-enabled model has no end-to-end
+`plan` test, and cannot: the first pull request that enables such a model adds it, as the G95NC's
+did for `vcp-input-source`. The ddcutil one runs against a synthetic G95NC EDID, the LG fixture with
+its manufacturer, product code and model name rewritten, because no G95NC EDID has been captured.
 
-**Golden CLI output.** `info`, `info --json`, `doctor`, both dry-run renderings and the success
-sentence are compared exactly, including the redaction. Output is an interface too.
+**Golden CLI output.** `info`, `doctor`, both dry-run renderings and the success sentence are
+compared exactly, including the redaction. Every `--json` document is a golden file under
+[`tests/testdata/json/`](../tests/testdata/json/README.md): one per refusal reason, the redacted and
+`--show-serial` variants, and every exit-`64` case, including malformed command lines that carry a
+serial. `MONMUX_UPDATE_GOLDENS=1 cargo test --test cli goldens` rewrites them after a deliberate
+change. Output is an interface too.
 
 **Invariant tests.** The catalog's rules are tested rather than trusted:
 
@@ -82,85 +94,63 @@ sentence are compared exactly, including the redaction. Output is an interface t
   are equal and either pins no model name, or both pin the same one, so only two pinned identities
   with different names may share a reused product code;
 - every model carries at least one note, since the notes are the only place a negative report, a
-  conflict or an alias is written down;
-- the zero operation is invalid.
+  conflict or an alias is written down.
 
-`TestGeneratedCatalogMatchesTheYAML` and `TestCompatibilityDocumentMatchesTheGenerator` compare the
-two rendered files — `internal/catalog/models_gen.go` and the marked region of
-`docs/compatibility.md` — against a fresh rendering of `internal/catalog/models.yaml`, so a
-hand-edit of either fails the build instead of shipping.
-`TestCompatibilityDocumentMatchesTheCatalog` compares the table in `docs/compatibility.md` against
-the catalog and `TestCompatibilityDocumentCarriesEveryNoteAndSource` compares each model's notes and
-sources against its section verbatim; both read the document back and check it against the compiled
-catalog rather than against the generator, so a generator that renders something the binary does not
-carry is caught too. The `go-test-repo-mod` pre-commit hook is filtered to Go files and `go.mod`,
-which would let a commit that edits only the catalog file or only the document skip those tests;
-`.pre-commit-config.yaml` widens the filter to include both, and a `go-generate-catalog` hook
-re-runs the generator so an edit without a regeneration cannot be committed. The generator has its
-own tests for every rule it enforces, and `TestGeneratorKnowsEveryMechanism` and
-`TestGeneratorKnowsEveryGrade` keep its copies of those two enums in step with the real ones. Input
-names are not mirrored: the generator and the catalog import the one grammar from
-`internal/catalog/internal/input`, which has its own tests for what parses, how names sort and which
-numbering a model may not mix.
+[`crates/catalog-gen/tests/drift.rs`](../crates/catalog-gen/tests/drift.rs) compares the rendered
+files — `src/catalog/models_gen.rs` and the marked region of [compatibility.md](compatibility.md) —
+against a fresh rendering of the catalog YAML, so a hand-edit of either fails the build instead of
+shipping. `catalog::tests::compatibility` reads the document back and compares its table, and each
+model's notes and sources, against the compiled catalog rather than against the generator, so a
+generator that renders something the binary does not carry is caught too. The `cargo-test`
+pre-commit hook runs on a change to the catalog YAML or to the document, not only on Rust files, so
+an edit without a regeneration cannot be committed. The generator has its own tests for every rule
+it enforces, and `the_generator_knows_every_mechanism` and `the_generator_knows_every_grade` keep
+its copies of those two enums in step with the catalog's. Input names are not mirrored: the
+generator and the catalog use the one grammar in `crates/monmux-input`, which has its own tests for
+what parses, how names sort and which numbering a model may not mix.
 
 **Cross-platform identity.** The model name is the one identity field the two backends read from
 different places — EDID descriptor `0xFC` on Linux, m1ddc's `Product name` on macOS — and a pinned
-catalog identity compares against whatever they produce. `internal/edid` and
-`internal/backend/m1ddc` each assert `LG ULTRAWIDE` for the same unit, and the macOS parser is
-tested with the field missing (the header name is used) and with both absent (the identity carries
-no model name, which matches no pinned entry — fail-closed, not a crash).
+catalog identity compares against whatever they produce. The EDID parser and the m1ddc parser each
+assert `LG ULTRAWIDE` for the same unit, and the macOS parser is tested with the field missing (the
+header name is used) and with both absent (the identity carries no model name, which matches no
+pinned entry — fail-closed, not a crash).
 
-**Structural tests.** A reflection test walks the `Backend` interface and fails if any method could
-be handed a `Command`, however deeply wrapped — that is what makes a command unforgeable.
+**Structural tests.** `no_backend_method_accepts_a_command` reads the `Backend` trait's method
+signatures and fails if any parameter names a `Command`, however deeply wrapped — that is what makes
+a command unforgeable.
 
-**Repository meta-tests.** The packages under `test/` check the repository rather than the
-product, and read files only: `test/toolchain` holds the Go line to one value in `go.mod` and
-`CONTRIBUTING.md`, requires every `setup-go` step to read `go.mod` and set `check-latest`
-(`go.mod` names only the line, and the runner's cached patch can lag the newest release), every
-`golangci-lint-action` step to install the `golangci-lint` the pre-commit hook pins, and refuses a
-flag that makes a gate pass on nothing (`|| true`, `continue-on-error`, `if: false` and their
-kind), with an allowlist for the release workflow's deliberate ones that fails once an entry is
-stale. `test/docs` resolves every relative Markdown link and anchor.
+**Repository meta-tests.** The `meta` crate checks the repository rather than the product, and reads
+files only: every workspace member opts into the shared lints, one Rust release across
+`rust-toolchain.toml` and `rust-version`, one rust-common tag for every pin, `ci-result` needs every
+gate, no gate carries a flag that makes it pass on nothing, the release toolchain pins agree across
+the Makefile and both workflows, `no_exec` above, and `doc_links`, which resolves every relative
+Markdown link and anchor (the `docs-links` pre-commit hook runs it on every commit).
 
 **Script tests.** The pre-commit script that holds the repository to a rule,
-`scripts/check-license-headers.sh`, is tested by a shell
-script beside it rather than by Go tests, because a Go test that ran it would have to start
-a process. The shell test drives git in scratch repositories, with every variable that could
-point git at the repository being committed removed first (`scripts/lib/scratch-git.sh`), and
-run nothing else: never monmux, `ddcutil` or `m1ddc`. `make verify-scripts` runs it, and so
-does CI's `scripts` job.
+`scripts/check-license-headers.sh`, and the release scripts are tested by shell scripts beside them
+rather than by Rust tests, because a test that ran them would have to start a process. The shell
+tests drive git in scratch repositories, with every variable that could point git at the repository
+being committed removed first (`scripts/lib/scratch-git.sh`), and run nothing else: never monmux,
+`ddcutil` or `m1ddc`. `make verify-scripts` runs them, and so does CI's `scripts` job.
 
-**Cross-compilation.** Only one of the two backends is visible to the host toolchain at a time, so
-`make go-build-cross` and `make go-vet-cross` run it over `GOOS=linux` and then `GOOS=darwin`,
-type-checking each backend's build-tagged tests too. Both are named outright rather than derived as
-"the OS the host is not": `go env GOOS` reports the target rather than the host, and
-`go-build`/`go-vet` set no `GOOS` of their own, so any value derived from one of them has a case
-where both aim at the same OS and a backend is left checked by nothing at all. A backend's parser
-and decisions carry no build tag, so they run in `make go-test` like everything else.
+**Cross-compilation.** Only the code that needs an operating system sits behind
+`#[cfg(target_os = "linux")]` or `#[cfg(target_os = "macos")]`; the parsers and decisions of both
+backends are compiled and tested on either host. The macOS-only code is checked from Linux with
+clippy against the Apple-silicon target, which `rust-toolchain.toml` installs:
 
-`make go-lint-cross` does the same for the linter, and it is the one that matters: lint is where the
-two backends diverge most, and three findings in `internal/backend/m1ddc` went unreported for as
-long as the linter only ever ran on Linux. `make check` still covers the host's backend alone, so
-run the cross target before pushing a change to either one.
+```sh
+cargo clippy --target aarch64-apple-darwin --workspace --all-targets --all-features --locked -- -D warnings
+```
 
-It is also the one target that can fail for reasons outside this repository. When cross-targeting,
-`golangci-lint` typechecks the standard library from source using the `go/types` it was built with;
-if that is older than your toolchain it aborts inside `GOROOT` and then reports **nothing at all**
-about this repository — a violation planted in a build-tagged file is reported nowhere. v2.12.2,
-built with go1.26.5, does exactly that against a Go 1.27 toolchain; v2.13.2, built with go1.27.0, is
-clean.
-
-If the target fails inside `GOROOT` rather than inside monmux, your linter is older than your
-toolchain: update `.pre-commit-config.yaml`, or skip the target for now. **Never silence that
-typecheck error with a path exclusion.** It does not restore the analysis, it only hides the abort,
-and the run then goes green having checked nothing. CI runs the linter natively on both OSes for
-exactly this reason — [release.md](release.md).
+That compiles and lints it without running it. CI's `rust-macos` job runs clippy and the tests
+natively on an Apple-silicon runner, which is the only place the macOS backend's own tests run.
 
 ## Fixtures
 
 Fixtures are captures of real hardware, so they arrive carrying somebody's serial number. Every
 identifier is replaced before the fixture is committed, with the synthetic values documented in
-`internal/backend/testdata/README.md`:
+[`tests/testdata/backend/README.md`](../tests/testdata/backend/README.md):
 
 | Identifier | Value |
 | --- | --- |
@@ -170,8 +160,13 @@ identifier is replaced before the fixture is committed, with the synthetic value
 | m1ddc binary serial | `16909060 (0x01020304)` |
 | macOS display UUID | `00000000-0000-4000-8000-00000000000N` |
 
-`TestFixturesCarryOnlySyntheticSerials` reads every file under every `testdata` directory in the
-repository, at any depth, and fails if any other serial or UUID appears. The values are format-valid
+`fixtures_carry_only_synthetic_serials` reads every file under `tests/testdata/`, at any depth, the
+JSON goldens included, and fails if any other serial or UUID appears where it looks: anywhere for a
+UUID; for a serial, in a `.edid` file's EDID, in a JSON field whose name says "serial", and in a
+text file's lines that report a serial and the EDIDs it dumps as hex. It skips the `README.md`
+files, reads a binary EDID without the `.edid` extension as text, and does not look inside other
+JSON string values, a `message` for instance. It is a backstop, not the sanitizing: a fixture is
+sanitized by hand before it is committed. The values are format-valid
 rather than obviously fake, because a parser must accept them exactly as it accepts the real thing.
 
 For an EDID, recompute the block-0 checksum after editing: the 128 bytes must sum to zero modulo 256
@@ -181,14 +176,15 @@ trailing spaces and missing final newline the real tool produced.
 ## Running them
 
 ```sh
-make go-test          # go test -race ./...
-make go-build-cross   # compile-check both OS backends, whatever the host
-make go-vet-cross     # cross-vet both, including their build-tagged tests
-make go-lint-cross    # lint both, which `make check` does not
-make check            # everything pre-commit runs, for the host OS only
-make verify-go        # build, tests, vet and lint, for both OS backends
-make verify-scripts   # the shell tests of the check-* hook scripts
+make verify                          # the rows below except make check, with MONMUX_NO_EXEC=1
+make verify-rust                     # build, fmt, clippy, tests and docs of the Rust workspace
+MONMUX_NO_EXEC=1 cargo test --workspace --locked
+MONMUX_NO_EXEC=1 cargo test --workspace --locked catalog::tests   # one module, by name
+make verify-scripts                  # the shell tests of the hook and release scripts
+make check                           # everything pre-commit runs
 ```
+
+cargo-deny needs the network and runs as a pre-commit hook and in CI rather than in `make verify`.
 
 ## Hardware validation — for a human, by hand
 
@@ -225,9 +221,11 @@ Run this later, from the machine on the other input.
    `30676` (`0x77D4`, the code the unit reports while on USB-C), and a `handle` that is masked by
    default and is a UUID under `--show-serial`.
 3. Capture `m1ddc display list detailed`, sanitize it as above, and commit it as a fixture if it
-   differs from the one in `internal/backend/m1ddc/testdata/`.
+   differs from the ones in `tests/testdata/m1ddc/`.
 4. `monmux switch dp --dry-run` — nothing is sent, and the `Command:` line reads
-   `/opt/homebrew/bin/m1ddc display <redacted; --show-serial to print> set input-alt 208`.
+   `<m1ddc> display <redacted; --show-serial to print> set input-alt 208`, where `<m1ddc>` is the
+   resolved path `doctor` prints (with Homebrew, the Cellar path, such as
+   `/opt/homebrew/Cellar/m1ddc/1.3.4/bin/m1ddc`).
 5. `monmux switch dp` — the monitor switches back to DisplayPort.
 
 ### Negative cases, on either platform
@@ -239,8 +237,8 @@ Run this later, from the machine on the other input.
    exit code `2`, listing that entry's **recorded** inputs, because it does not record `usb-c`. No
    warning banner is printed: the banner names the display and the value, so it appears only once
    those have been chosen, and this is refused before that.
-4. `monmux switch hdmi --unsafe-model Acme/Nothing` — a name that is not a catalog entry is a usage
-   error, exit code `1`, and nothing is started for it.
+4. `monmux switch hdmi --unsafe-model Acme/Nothing` — a name that is not a catalog entry is an
+   argument error, exit code `64`, and nothing is started for it.
 
 Record what you ran, on what date, on which OS, and what the monitor did. Those are the `date`,
 `tool` and `note` fields of a `grade: verified` evidence record, which is the only grade a
@@ -275,5 +273,5 @@ above:
    model wedges its DDC engine when switched to an input with no signal, and the OSD is then the
    only way back.
 4. Say in the pull request that it is the first hardware run of that mechanism, say that it went
-   through `--unsafe-model`, and add the end-to-end `Plan` golden test that was impossible to write
+   through `--unsafe-model`, and add the end-to-end `plan` golden test that was impossible to write
    until a model using it was enabled.

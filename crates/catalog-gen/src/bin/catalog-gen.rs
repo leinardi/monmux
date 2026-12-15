@@ -14,7 +14,8 @@
  * limitations under the License.
  */
 
-//! `catalog-gen`: renders `internal/catalog/models.yaml` into `src/catalog/models_gen.rs`. A
+//! `catalog-gen`: renders `catalog/models.yaml` into `src/catalog/models_gen.rs`, and with `--doc`
+//! into the generated region of `docs/compatibility.md`. A
 //! development-time tool, run by `make catalog-generate`; it never touches a monitor. The logic is
 //! `catalog_gen::cli::catalog_gen`; this only wires the real arguments and output.
 

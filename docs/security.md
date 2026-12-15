@@ -20,20 +20,21 @@ issue #419 to that family:
 <https://github.com/rockowitz/ddcutil/issues/100#issuecomment-7070881098>.
 
 **Mitigation.** A value can only reach a monitor if it is written in the catalog next to evidence
-that someone tested it on that exact model. The catalog is `internal/catalog/models.yaml`, rendered
-by `make go-generate` into the committed `internal/catalog/models_gen.go` that the binary compiles.
-That rendering is a development-time step, so the shipped binary has no catalog parser and reads no
-catalog file at run time; both files appear in the same diff, and a test fails the build if they
-disagree, so the bytes a reviewer approved are the bytes that ship. The generator refuses a file
-that leaves a product code or a value out rather than defaulting it to zero, refuses a key it does
-not know, and refuses a second YAML document, so no value reaches the generated catalog that the
-file did not spell out. `catalog.Operation` has unexported fields and a package-private constructor,
-so no value that is not in the catalog can exist as an operation at all; the zero value is invalid
-and every backend rejects it. The CLI accepts symbolic inputs only — a connector kind such as `dp`
-or `hdmi`, optionally numbered such as `hdmi2` — and has no flag that takes a VCP code or a raw
-value (requirement 9.5). An input nobody has tested on a model is not enabled for it, and asking for
-it is refused. The one documented way past that gate is `--unsafe-model`, below, which still takes
-its value from the same compiled-in entry.
+that someone tested it on that exact model. The catalog is
+[`catalog/models.yaml`](../catalog/models.yaml), rendered by `make catalog-generate` into the
+committed `src/catalog/models_gen.rs` that the binary compiles. That rendering is a development-time
+step, so the shipped binary has no catalog parser and reads no catalog file at run time; both files
+appear in the same diff, and a test fails the build if they disagree, so the bytes a reviewer
+approved are the bytes that ship. The generator refuses a file that leaves a product code or a value
+out rather than defaulting it to zero, refuses a key it does not know, and refuses a second YAML
+document, so no value reaches the generated catalog that the file did not spell out.
+`catalog::Operation` has fields private to the `catalog` module, which is the only code that builds
+one, so no value that is not in the catalog can exist as an operation at all, and there is no
+invalid or empty operation for a backend to be handed. The CLI accepts symbolic inputs only — a
+connector kind such as `dp` or `hdmi`, optionally numbered such as `hdmi2` — and has no flag that
+takes a VCP code or a raw value (requirement 9.5). An input nobody has tested on a model is not
+enabled for it, and asking for it is refused. The one documented way past that gate is
+`--unsafe-model`, below, which still takes its value from the same compiled-in entry.
 
 ### Stale identity, and a bus that moved
 
@@ -68,9 +69,9 @@ to either. Enumeration order is never proof of identity (requirement 9.9).
 **Risk.** If any part of monmux could hand a backend an arbitrary program and argument list, every
 other check would be decoration.
 
-**Mitigation.** `Backend.Plan` returns a `Command`; no method on the `Backend` interface accepts
-one, and a reflection test enforces that no method ever will. `Execute` takes the
-`catalog.Operation` and rebuilds the invocation through the same private planner `Plan` used, so
+**Mitigation.** `Backend::plan` returns a `Command`; no method of the `Backend` trait accepts one,
+and a test that reads the trait's signatures enforces that no method ever will. `execute` takes the
+`catalog::Operation` and rebuilds the invocation through the same private planner `plan` used, so
 what `--dry-run` shows is what a real run performs, and neither can be substituted for something
 else. The tool path is resolved once during preflight and executed directly, with no `PATH` lookup
 at execution time.
@@ -101,13 +102,13 @@ it, and it is why it exists at all.
 - *Identification.* The EDID is not consulted. The user asserts the model; nothing proves it. That
   is the whole point, and it is why the flag says `unsafe` in its name.
 - *The write-enabled gate.* An input whose evidence is merely `reported` becomes writable, through
-  `Model.UnsafeOperation` — the one function in the catalog that ignores `write_enabled`, named so
-  it cannot be called by accident.
+  `Model::unsafe_operation` — the one function in the catalog that ignores `write_enabled`, named
+  so it cannot be called by accident.
 
 **What it does not weaken**, which is everything else:
 
-- *No raw VCP.* The value still comes from a `catalog.Operation` built by the catalog's
-  package-private constructor from a compiled-in entry. The flag selects an existing entry by name;
+- *No raw VCP.* The value still comes from a `catalog::Operation` that only the catalog can build,
+  from a compiled-in entry. The flag selects an existing entry by name;
   it cannot invent one, and there is still no flag, key or environment variable that carries a code
   or a value.
 - *An input still has to be recorded.* An input the named entry does not record has no value at all,
@@ -115,7 +116,7 @@ it, and it is why it exists at all.
 - *One display, or none.* More than one writable display is refused with `multiple-candidates`; the
   override never picks for you, because picking would mean sending an unverified value to whichever
   monitor was listed first. Pin with `--serial`.
-- *Re-verify at the last moment.* `Execute` still re-reads the identity and refuses
+- *Re-verify at the last moment.* `execute` still re-reads the identity and refuses
   `identity-changed` if the display moved. That check compares against what enumeration saw, not
   against the catalog, so the override does not touch it.
 - *Refuse loudly.* Every refusal on this path is still a refusal, still ends with
@@ -235,9 +236,11 @@ Read-only work is fine: reading `/sys/class/drm`, `ddcutil --version`, `ddcutil 
 `monmux info`, `monmux doctor`, `monmux catalog list`, `monmux catalog show …`,
 `monmux switch … --dry-run`, `--unsafe-model` included.
 
-The rule is enforced in code as well as written down. The real runner refuses to start any process
-while a test binary is running or when `MONMUX_NO_EXEC=1` is set, and a repository test fails the
-build if any test file imports `os/exec` or so much as names the real runner's constructor. Hardware
+The rule is enforced in code as well as written down. The real runner lives only in the binary, not
+in the library the tests link against; it is the one place allowed to start a process, and it
+refuses to while a test build is running or when `MONMUX_NO_EXEC` is set; and a repository test
+fails the build if any test code names a process API, a crate that runs a binary, or the binary's
+own modules — [testing.md](testing.md#how-the-no-exec-rule-is-enforced). Hardware
 validation for a new model is done by a human, and the evidence is recorded in the catalog in the
 same commit.
 

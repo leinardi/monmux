@@ -53,7 +53,7 @@ RELEASE_DOC_FILES := LICENSE README.md
 
 # The binary an archive takes: rust-release-binaries' asset, or release-darwin-binary's.
 release_binary = $(call rust_release_asset,$(1))
-# $(call release_archive,<os/arch>): monmux_<version>_<os>_<arch>.tar.gz, the names goreleaser gave.
+# $(call release_archive,<os/arch>): monmux_<version>_<os>_<arch>.tar.gz, the 0.x names.
 release_archive = $(RUST_RELEASE_DIR)/$(BIN_NAME)_$(RELEASE_VERSION)_$(subst /,_,$(1)).tar.gz
 
 # The macOS binary is built natively, on an Apple-silicon host: cargo-zigbuild cross-links Linux
@@ -151,8 +151,8 @@ release-packages: release-nfpm-check ## Build the deb and rpm of each RELEASE_PA
 	@test -n "$(SOURCE_DATE_EPOCH)" || { echo "SOURCE_DATE_EPOCH is empty: not in a git checkout?" >&2; exit 1; }
 	$(foreach platform,$(RELEASE_PACKAGE_PLATFORMS),$(call _RELEASE_PACKAGE,$(platform)))
 
-# checksums.txt covers every archive and package in dist/, sorted by name, the format goreleaser
-# wrote: one cosign signature over it covers every artifact. Run on its own after the two above.
+# checksums.txt covers every archive and package in dist/, sorted by name, the format the 0.x
+# releases wrote: one cosign signature over it covers every artifact. Run on its own after the two above.
 .PHONY: release-checksums
 release-checksums: ## Write dist/checksums.txt over every archive and package in dist/
 	cd "$(RUST_RELEASE_DIR)" && { \
