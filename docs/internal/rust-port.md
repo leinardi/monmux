@@ -272,10 +272,10 @@ Decisions:
   Apple-silicon runner, the same RUSTFLAGS and stamps), `release-archives`, `release-packages`
   (nfpm, pinned by version and digest, `release-nfpm-install`), `release-checksums`,
   `release-dist` (the three in order), `release-cask`. The non-trivial logic is in scripts with
-  shell tests run by `make verify-scripts` and CI's `scripts` job: `release-tar.sh` (deterministic
-  archives), `release-manifest.sh` (write, verify, compare), `release-mode.sh` (the recovery
-  decision table), `release-notes.sh` (changelog grouping and footer), `render-cask.sh` (the cask,
-  held to a reviewed copy).
+  shell tests run by `make verify-scripts` and CI's `scripts` job: `release-floor.sh` (nothing below
+  1.0.0), `release-tar.sh` (deterministic archives), `release-manifest.sh` (write, verify,
+  compare), `release-mode.sh` (the recovery decision table), `release-notes.sh` (changelog grouping
+  and footer), `render-cask.sh` (the cask, held to a reviewed copy).
 - **Builds run in their own read-only jobs** (`build-linux`, `build-macos`), outside the `release`
   environment, with no OIDC token and no secret, as gotilert's `build` job; the `release` job only
   archives, packages, signs and publishes. Every archive, the macOS one included, is made on Linux
@@ -728,7 +728,15 @@ The leaves (phase 3):
   with a hint to quote it rather than silently losing a leading zero. Every problem names the key,
   its line and column, and all of them are reported at once. A duplicate key is refused.
 - **A relative `XDG_CONFIG_HOME` or `HOME` is ignored**, as the XDG specification says; Go joined
-  it as given. Neither set is an error naming both.
+  it as given, against the working directory. Neither set is an error naming both. Ignoring it is
+  not allowed to be silent where it matters: when the file Go would have read through the relative
+  value exists (`<XDG_CONFIG_HOME>/monmux/config.yaml`, or `<HOME>/.config/monmux/config.yaml`
+  when `XDG_CONFIG_HOME` is empty or unset, as Go chose) and is not the file 1.0 reads anyway,
+  `config::load` fails with `ConfigError::RelativeHome` (exit 1, JSON `error.kind` `config`)
+  naming the variable and telling the user to move the file or make the variable absolute.
+  Otherwise a serial pin there would be dropped and a switch 0.x refused could write to another
+  monitor. The working directory is a parameter, set by the binary's wiring, so the library still
+  reads no environment and the tests need no `chdir`.
 - **`Refusal` is matched, not unwrapped**: Go's `refusal.Is` searched an error chain; Rust code
   returns the typed `Refusal` and matches on `reason`.
 

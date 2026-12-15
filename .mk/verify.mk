@@ -28,6 +28,7 @@ MK_LOCAL_VERIFY_INCLUDED := 1
 verify-scripts: ## Run the shell tests of the hook and release scripts (scratch repositories only)
 	bash scripts/check-license-headers.test.sh
 	bash scripts/previous-catalog.test.sh
+	bash scripts/release-floor.test.sh
 	bash scripts/release-tar.test.sh
 	bash scripts/release-manifest.test.sh
 	bash scripts/release-mode.test.sh

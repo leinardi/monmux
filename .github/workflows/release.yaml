@@ -155,6 +155,15 @@ jobs:
         with:
           version: ${{ github.event_name == 'workflow_dispatch' && inputs.version || needs.dependabot.outputs.version }}
 
+      # 1.0.0 is the first Rust release: a 0.x version, typed or derived, would publish the Rust
+      # binary under the Go line's numbering. Before anything is built (the catalog notes below run
+      # cargo), tagged or published. The catalog rule after it only raises a version, never below
+      # this one.
+      - name: Refuse a version below the release floor
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+        run: scripts/release-floor.sh "$TAG"
+
       # release-version lets a recovery re-run reuse its version whatever was released since. Not
       # here: every release is published as latest and pushes its cask to the tap, so re-running an
       # older version would hand both an older binary. The tag is on HEAD, so the tag list always

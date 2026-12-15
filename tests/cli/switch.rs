@@ -23,7 +23,7 @@ use monmux::config::Config;
 use monmux::refusal::REDACTION_MASK;
 use serde_json::Value;
 
-use crate::world::{FOOTER, World, supported, tool_failure, unknown};
+use crate::world::{FOOTER, World, relative_home_config, supported, tool_failure, unknown};
 
 /// The tested LG under another connector, with another serial.
 fn other() -> Display {
@@ -227,6 +227,31 @@ fn a_broken_configuration_starts_nothing() {
     let ran = world.run(&["switch", "usb-c"]);
     assert_eq!(ran.exit, Exit::Failed);
     assert!(ran.stderr.contains("color"), "{}", ran.stderr);
+    assert!(world.fake.calls().is_empty(), "{:?}", world.fake.calls());
+}
+
+/// A pin left where 0.x read it, through a relative `XDG_CONFIG_HOME` 1.0 ignores, is a
+/// configuration error, never a silent fallback that drops the pin: exit 1, nothing started, and
+/// `error.kind` `config` in JSON.
+#[test]
+fn a_pin_left_under_a_relative_configuration_home_starts_nothing() {
+    let mut world = World::lg();
+    world.config_broken = true;
+    world.broken_with = relative_home_config;
+    let ran = world.run(&["switch", "usb-c"]);
+    assert_eq!(ran.exit, Exit::Failed);
+    assert!(
+        ran.stderr.starts_with(
+            "Error: XDG_CONFIG_HOME is the relative path xdg, which monmux 1.0 ignores"
+        ),
+        "{}",
+        ran.stderr
+    );
+    let ran = world.run(&["switch", "usb-c", "--json"]);
+    assert_eq!(ran.exit, Exit::Failed);
+    let document = ran.json();
+    assert_eq!(document["error"]["kind"], "config", "{document}");
+    assert_eq!(document["outcome"], "failed", "{document}");
     assert!(world.fake.calls().is_empty(), "{:?}", world.fake.calls());
 }
 

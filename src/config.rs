@@ -30,6 +30,8 @@ use config_layer::{Location, Map, Node, Origin, Raw};
 
 /// The environment variable that relocates the configuration home.
 pub const XDG_CONFIG_HOME: &str = "XDG_CONFIG_HOME";
+/// The environment variable naming the user's home directory, the fallback configuration home.
+pub const HOME: &str = "HOME";
 /// monmux's directory inside the configuration home.
 pub const DIRECTORY: &str = "monmux";
 /// The configuration file.
@@ -57,6 +59,27 @@ pub enum ConfigError {
     /// The file exists but cannot be read or is not YAML.
     #[error("the configuration file cannot be read: {0}")]
     Unreadable(#[source] FileError),
+    /// `XDG_CONFIG_HOME` or `HOME` is a relative path, which 1.0 ignores, and the configuration
+    /// file monmux 0.x read through it exists. Ignoring it would silently drop a serial pin that
+    /// 0.x honoured, so the file is refused rather than skipped.
+    #[error(
+        "{variable} is the relative path {}, which monmux 1.0 ignores, but monmux 0.x read the \
+         configuration file {} through it; a serial pin in that file would no longer be applied. \
+         Move the file to {}, or set {variable} to an absolute path",
+        value.display(),
+        file.display(),
+        destination(moved_to.as_deref())
+    )]
+    RelativeHome {
+        /// `XDG_CONFIG_HOME` or `HOME`.
+        variable: &'static str,
+        /// The variable's relative value.
+        value: PathBuf,
+        /// The file 0.x read, resolved against the working directory.
+        file: PathBuf,
+        /// Where 1.0 looks instead, when the variables name a location at all.
+        moved_to: Option<PathBuf>,
+    },
     /// The file is YAML but not a configuration monmux understands; every problem is listed.
     #[error("the configuration file {} cannot be used: {}", path.display(), problems.join("; "))]
     Invalid {
@@ -82,9 +105,85 @@ pub fn path(env: impl Fn(&str) -> Option<OsString>) -> Result<PathBuf, ConfigErr
             .filter(|directory| directory.is_absolute())
     };
     absolute(XDG_CONFIG_HOME)
-        .or_else(|| absolute("HOME").map(|home| home.join(".config")))
+        .or_else(|| absolute(HOME).map(|home| home.join(".config")))
         .map(|home| home.join(DIRECTORY).join(FILE_NAME))
         .ok_or(ConfigError::NoHome)
+}
+
+/// Reads the configuration from where [`path`] looks for it, after making sure no file is left
+/// behind where monmux 0.x read it. 0.x used a non-empty `XDG_CONFIG_HOME`, else `HOME`, as given,
+/// a relative value included, resolved against the working directory; 1.0 ignores a relative one.
+/// When the file 0.x would have read through a relative value exists, and is not the file 1.0
+/// reads anyway, loading fails rather than silently dropping a serial pin 0.x honoured: a switch
+/// 0.x refused could otherwise write to another monitor. With no such file, the relative value is
+/// ignored as before.
+///
+/// `env` reads a variable; `working_directory` is what a relative value is resolved against, the
+/// process's current directory in the binary.
+///
+/// # Errors
+///
+/// [`ConfigError::RelativeHome`] for a file left at the 0.x location, else what [`path`] and
+/// [`load_from`] return.
+pub fn load(
+    env: impl Fn(&str) -> Option<OsString>,
+    working_directory: &Path,
+) -> Result<Config, ConfigError> {
+    let found = path(&env);
+    if let Some((variable, value, relative)) = relative_home(&env) {
+        let file = working_directory.join(relative);
+        // An error other than "not there" is not proof of absence: 0.x would have failed to read
+        // the file too, so it is refused.
+        let present = !matches!(file.try_exists(), Ok(false));
+        let moved_to = found.as_ref().ok().cloned();
+        if present && !same_file(&file, moved_to.as_deref()) {
+            return Err(ConfigError::RelativeHome {
+                variable,
+                value,
+                file,
+                moved_to,
+            });
+        }
+    }
+    load_from(&found?)
+}
+
+/// The configuration home 0.x used when it was a relative path: the variable, its value and the
+/// file 0.x read under it, relative. `None` when 0.x used an absolute home or none.
+fn relative_home(
+    env: impl Fn(&str) -> Option<OsString>,
+) -> Option<(&'static str, PathBuf, PathBuf)> {
+    let set = |name: &str| {
+        env(name)
+            .filter(|value| !value.is_empty())
+            .map(PathBuf::from)
+    };
+    let (variable, value, home) = if let Some(value) = set(XDG_CONFIG_HOME) {
+        (XDG_CONFIG_HOME, value.clone(), value)
+    } else {
+        let value = set(HOME)?;
+        (HOME, value.clone(), value.join(".config"))
+    };
+    (!value.is_absolute()).then(|| (variable, value, home.join(DIRECTORY).join(FILE_NAME)))
+}
+
+/// Whether `file` is the file 1.0 reads anyway, as when the working directory is `HOME` and
+/// `XDG_CONFIG_HOME` is `.config`.
+fn same_file(file: &Path, moved_to: Option<&Path>) -> bool {
+    moved_to.is_some_and(|moved_to| {
+        matches!(
+            (file.canonicalize(), moved_to.canonicalize()),
+            (Ok(left), Ok(right)) if left == right
+        )
+    })
+}
+
+/// Where the message tells the user to move a file left at the 0.x location.
+fn destination(moved_to: Option<&Path>) -> String {
+    moved_to.map_or_else(
+        || format!("$XDG_CONFIG_HOME/{DIRECTORY}/{FILE_NAME} with an absolute {XDG_CONFIG_HOME}"),
+        |moved_to| moved_to.display().to_string(),
+    )
 }
 
 /// Reads the configuration at `path`. No file is the normal case, not an error: monmux works

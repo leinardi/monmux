@@ -23,6 +23,12 @@ or, when `XDG_CONFIG_HOME` is not set:
 The location is the same on Linux and macOS on purpose: somebody with both machines should not have
 to remember two. A relative `XDG_CONFIG_HOME` or `HOME` is ignored, as the XDG specification says.
 
+monmux 0.x did not ignore one: it used a relative `XDG_CONFIG_HOME` (or, with that unset, a
+relative `HOME`) as given, from the directory monmux was started in. So that a serial pin written
+there is not silently dropped, a file left where 0.x would have read it is an error (exit 1) that
+names the variable: move the file to the location above, or set the variable to an absolute path.
+With no file there, the relative value is simply ignored.
+
 ```yaml
 serial: ABC123456789
 ddcutil_path: /usr/local/bin/ddcutil

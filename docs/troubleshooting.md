@@ -249,6 +249,15 @@ than lose the leading zero of a serial:
 serial (line 2, column 9): a number, not text; quote it, as in serial: "…"
 ```
 
+A configuration monmux 0.x read through a relative `XDG_CONFIG_HOME` or `HOME` is refused too:
+
+```text
+Error: XDG_CONFIG_HOME is the relative path xdg, which monmux 1.0 ignores, but monmux 0.x read the configuration file /home/me/xdg/monmux/config.yaml through it; a serial pin in that file would no longer be applied. Move the file to /home/me/.config/monmux/config.yaml, or set XDG_CONFIG_HOME to an absolute path
+```
+
+1.0 ignores a relative value, as the XDG specification says, so the file would be skipped and its
+pin dropped without a word. Do what the message says; see [configuration.md](configuration.md).
+
 ## Exit code 64
 
 The command line was rejected before monmux opened anything: no configuration file, no backend, no
