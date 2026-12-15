@@ -29,8 +29,16 @@ there is not silently dropped, a file left where 0.x would have read it is an er
 names the variable. The fix is one of the two the message prints: set the variable to the absolute
 form of its relative value, resolved from the directory monmux runs in (`XDG_CONFIG_HOME=xdg` run
 from `/home/me` becomes `/home/me/xdg`), or move the file to the location 1.0 reads. Any other
-absolute path would make monmux read a different file and drop the pin just the same. With no file
-there, the relative value is simply ignored.
+absolute path would make monmux read a different file and drop the pin just the same.
+
+The other direction is refused too. With a relative `XDG_CONFIG_HOME` and no file under it, 0.x
+read no configuration at all, where 1.0 falls back to `~/.config/monmux/config.yaml`. If that file
+exists, 0.x never applied it, and its `ddcutil_path` or `m1ddc_path` would choose which tool runs,
+so monmux stops with an error (exit 1) that names both paths. To adopt the file, set
+`XDG_CONFIG_HOME` to the absolute `~/.config` the message prints, or unset it; to keep reading no
+configuration, move the file away. With no file at either place, the relative value is simply
+ignored. A relative `HOME` has no such case: 0.x used it only with `XDG_CONFIG_HOME` unset, and
+then 1.0 has no absolute home at all and stops with "neither XDG_CONFIG_HOME nor HOME is set".
 
 Both locations are cleaned lexically, as 0.x cleaned them: `.` and repeated separators go, and
 `a/..` cancels out without looking at the filesystem, so `/home/me/link/../cfg` is

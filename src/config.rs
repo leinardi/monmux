@@ -85,6 +85,31 @@ pub enum ConfigError {
         /// Where 1.0 looks instead, when the variables name a location at all.
         moved_to: Option<PathBuf>,
     },
+    /// `XDG_CONFIG_HOME` is a non-empty relative path with no configuration file under it, so
+    /// monmux 0.x read none; 1.0 ignores the relative value and would read the `HOME` fallback,
+    /// which exists. Its `ddcutil_path` or `m1ddc_path` would choose the tool that runs, and 0.x
+    /// never applied it, so adopting it takes an explicit choice.
+    #[error(
+        "{XDG_CONFIG_HOME} is the relative path {}, which monmux 1.0 ignores; monmux 0.x read no \
+         configuration through it, because {} does not exist, but 1.0 would read {} instead, a \
+         file 0.x never applied. To use that file, set {XDG_CONFIG_HOME} to {} or unset it; to \
+         keep reading no configuration, as 0.x did, move that file away",
+        value.display(),
+        file.display(),
+        fallback.display(),
+        fallback_home.display()
+    )]
+    UnappliedFallback {
+        /// The variable's relative value.
+        value: PathBuf,
+        /// The file 0.x looked for, resolved against the working directory and cleaned; absent.
+        file: PathBuf,
+        /// The file 1.0 would read instead, under `HOME`.
+        fallback: PathBuf,
+        /// The absolute configuration home holding `fallback`: setting `XDG_CONFIG_HOME` to it
+        /// adopts the file explicitly.
+        fallback_home: PathBuf,
+    },
     /// The file is YAML but not a configuration monmux understands; every problem is listed.
     #[error("the configuration file {} cannot be used: {}", path.display(), problems.join("; "))]
     Invalid {
@@ -154,14 +179,21 @@ fn clean(path: &Path) -> PathBuf {
 /// When the file 0.x would have read through a relative value exists, and is not the file 1.0
 /// reads anyway, loading fails rather than silently dropping a serial pin 0.x honoured: a switch
 /// 0.x refused could otherwise write to another monitor. With no such file, the relative value is
-/// ignored as before.
+/// ignored as before, unless it would make 1.0 adopt a file 0.x never read: with a relative
+/// `XDG_CONFIG_HOME` and nothing under it, 0.x read no configuration at all, where 1.0 falls back
+/// to `$HOME/.config`. When that fallback file exists, loading fails too, rather than letting its
+/// tool paths choose which executable runs.
+///
+/// A relative `HOME` has no such case: 0.x used it only with `XDG_CONFIG_HOME` empty or unset,
+/// and then 1.0 has no absolute home at all and fails with [`ConfigError::NoHome`].
 ///
 /// `env` reads a variable; `working_directory` is what a relative value is resolved against, the
 /// process's current directory in the binary.
 ///
 /// # Errors
 ///
-/// [`ConfigError::RelativeHome`] for a file left at the 0.x location, else what [`path`] and
+/// [`ConfigError::RelativeHome`] for a file left at the 0.x location,
+/// [`ConfigError::UnappliedFallback`] for a fallback file 0.x never read, else what [`path`] and
 /// [`load_from`] return.
 pub fn load(
     env: impl Fn(&str) -> Option<OsString>,
@@ -182,6 +214,24 @@ pub fn load(
                 file,
                 absolute,
                 moved_to,
+            });
+        }
+        // Only through XDG_CONFIG_HOME: 0.x used a relative HOME only with XDG_CONFIG_HOME empty
+        // or unset, and then 1.0 has no absolute home, so `moved_to` is `None`.
+        if !present
+            && let Some(fallback) = moved_to
+            && !matches!(fallback.try_exists(), Ok(false))
+        {
+            // The fallback is <absolute HOME>/.config/monmux/config.yaml: its home is two up.
+            let fallback_home = fallback
+                .parent()
+                .and_then(Path::parent)
+                .map_or_else(PathBuf::new, Path::to_path_buf);
+            return Err(ConfigError::UnappliedFallback {
+                value,
+                file,
+                fallback,
+                fallback_home,
             });
         }
     }

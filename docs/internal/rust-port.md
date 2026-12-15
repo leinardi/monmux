@@ -737,7 +737,14 @@ The leaves (phase 3):
   working directory, which makes 1.0 read that same file, or the file 1.0 reads instead. "Any
   absolute path" would not do: it reads another, absent file and drops the pin all the same.
   Skipping the file silently would drop its serial pin, and a switch 0.x refused could write to
-  another monitor.
+  another monitor. The reverse is refused with `ConfigError::UnappliedFallback`: a non-empty
+  relative `XDG_CONFIG_HOME` with no file under it made Go read no configuration, while 1.0 falls
+  back to `$HOME/.config/monmux/config.yaml`; when that file exists, Go never applied it, and its
+  `ddcutil_path`/`m1ddc_path` would pick the executable preflight and enumeration run. The error
+  names both paths and the explicit adoption (`XDG_CONFIG_HOME` set to the absolute
+  `$HOME/.config`, or unset). With no fallback file, both read nothing and nothing is refused. A
+  relative `HOME` cannot adopt anything: Go used it only with `XDG_CONFIG_HOME` empty or unset,
+  where 1.0 has no absolute home and fails with `NoHome`.
   Both the 0.x location and the active one are cleaned lexically by `config::clean`, Go's
   `filepath.Clean` on Unix (Go's `filepath.Join` cleaned what it joined): `missing/../cfg` is
   `cfg` even when `missing` does not exist, and `/a/link/../x` is `/a/x` whatever `link` points

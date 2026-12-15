@@ -201,6 +201,16 @@ pub fn relative_home_config() -> ConfigError {
     }
 }
 
+/// A `HOME` fallback 0.x never read, through a relative `XDG_CONFIG_HOME` with nothing under it.
+pub fn unapplied_fallback_config() -> ConfigError {
+    ConfigError::UnappliedFallback {
+        value: PathBuf::from("xdg"),
+        file: PathBuf::from("/home/test/xdg/monmux/config.yaml"),
+        fallback: PathBuf::from("/home/test/.config/monmux/config.yaml"),
+        fallback_home: PathBuf::from("/home/test/.config"),
+    }
+}
+
 /// One system monmux runs on.
 pub struct World {
     /// The backend.
