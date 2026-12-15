@@ -347,14 +347,14 @@ jobs:
       - name: Run the tests
         run: cargo test --workspace --locked
 
-      # The release's macOS binary, built the way release.yaml builds it (.mk/release.mk's
-      # release-darwin-binary: release profile, paths remapped). macOS ships GNU make 3.81, older
+      # The release's macOS binary, built the way release.yaml builds it (make-common's
+      # rust-release-darwin-binaries: release profile, paths remapped). macOS ships GNU make 3.81, older
       # than make-common's snippets are written for.
       - name: Set up GNU make
         run: brew install make
 
       - name: Build the release binary
-        run: gmake release-darwin-binary
+        run: gmake rust-release-darwin-binaries
 
   # The release's packaging path, on every run: the static Linux binaries through make-common's
   # rust-release-binaries, then .mk/release.mk's archives, deb and rpm packages and checksums.txt,

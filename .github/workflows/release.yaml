@@ -428,7 +428,7 @@ jobs:
 
   # The macOS binary, built natively on Apple silicon (m1ddc requires it, and Apple's linker is
   # the one the platform supports), with the same remaps and stamps as the Linux ones
-  # (.mk/release.mk's release-darwin-binary). Read-only token, no OIDC, no secret. The archive is
+  # (make-common's rust-release-darwin-binaries). Read-only token, no OIDC, no secret. The archive is
   # made on Linux with the others, so every tar.gz comes from the same GNU tar.
   build-macos:
     needs:
@@ -460,7 +460,7 @@ jobs:
           TAG: ${{ needs.guard.outputs.tag }}
           COMMIT: ${{ needs.guard.outputs.commit }}
           BUILD_DATE: ${{ needs.guard.outputs.build_date }}
-        run: gmake release-darwin-binary GIT_VERSION="$TAG" GIT_COMMIT="$COMMIT" BUILD_DATE="$BUILD_DATE"
+        run: gmake rust-release-darwin-binaries GIT_VERSION="$TAG" GIT_COMMIT="$COMMIT" BUILD_DATE="$BUILD_DATE"
 
       - name: Upload the macOS binary
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
