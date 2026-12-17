@@ -539,7 +539,7 @@ jobs:
           fi
 
       - name: Install cosign
-        uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
 
       # The nfpm .mk/release.mk pins, its archive checked against the pinned sha256.
       - name: Install nfpm
@@ -1010,7 +1010,7 @@ jobs:
 
       - name: Set up the Cloudsmith CLI
         if: env.DRY_RUN != 'true'
-        uses: cloudsmith-io/cloudsmith-cli-action@1a90fd798ea98f8f44466dd66cb051ee44ef49ad # v3.3.0
+        uses: cloudsmith-io/cloudsmith-cli-action@588ab68e633b5d891e63f9135ec265c053f2fedf # v3.5.1
         with:
           oidc-namespace: ${{ vars.CLOUDSMITH_NAMESPACE || 'leinardi' }}
           oidc-service-slug: ${{ vars.CLOUDSMITH_SERVICE_SLUG }}
