@@ -144,14 +144,14 @@ jobs:
       # downloads fail.
       - name: Install svu
         if: github.event_name == 'workflow_dispatch' && inputs.version == ''
-        uses: leinardi/gh-composite-actions/setup-svu@addc113a34e0a96ca2e08218380fdecad2fdd230 # v1.4.2
+        uses: leinardi/gh-composite-actions/setup-svu@653088eb158889f64905968d2a1a11d42436d5f4 # v1.6.0
 
       # Explicit, or derived by svu from the commits since the highest strict vX.Y.Z tag reachable
       # from HEAD; higher than every release already tagged, except a recovery: this exact tag
       # already on HEAD. docs/release.md has the rules.
       - name: Resolve the version to release
         id: version
-        uses: leinardi/gh-composite-actions/release-version@addc113a34e0a96ca2e08218380fdecad2fdd230 # v1.4.2
+        uses: leinardi/gh-composite-actions/release-version@653088eb158889f64905968d2a1a11d42436d5f4 # v1.6.0
         with:
           version: ${{ github.event_name == 'workflow_dispatch' && inputs.version || needs.dependabot.outputs.version }}
 
@@ -337,7 +337,7 @@ jobs:
 
     steps:
       - name: Require CI green on this commit
-        uses: leinardi/gh-composite-actions/require-ci-green@addc113a34e0a96ca2e08218380fdecad2fdd230 # v1.4.2
+        uses: leinardi/gh-composite-actions/require-ci-green@653088eb158889f64905968d2a1a11d42436d5f4 # v1.6.0
         with:
           accepted-events: push
 
@@ -365,7 +365,7 @@ jobs:
         run: rustup toolchain install --no-self-update
 
       - name: Set up cargo-deny
-        uses: leinardi/gh-composite-actions/setup-cargo-deny@addc113a34e0a96ca2e08218380fdecad2fdd230 # v1.4.2
+        uses: leinardi/gh-composite-actions/setup-cargo-deny@653088eb158889f64905968d2a1a11d42436d5f4 # v1.6.0
 
       - name: Audit the dependencies
         # .mk/audit-deps.mk: cargo deny check advisories. Pinning the scanner does not pin what it
@@ -401,7 +401,7 @@ jobs:
 
       # The versions and x86_64 digests the Makefile pins (meta/tests/release_pins.rs), as CI.
       - name: Set up cargo-zigbuild
-        uses: leinardi/gh-composite-actions/setup-zigbuild@addc113a34e0a96ca2e08218380fdecad2fdd230 # v1.4.2
+        uses: leinardi/gh-composite-actions/setup-zigbuild@653088eb158889f64905968d2a1a11d42436d5f4 # v1.6.0
         with:
           zig-version: 0.17.0
           cargo-zigbuild-version: 0.24.0
@@ -734,7 +734,7 @@ jobs:
       # never "Re-run failed jobs" - docs/release.md. A dry run waits for it too, so it reports the
       # audit a real run would face.
       - name: Require the audit to have passed
-        uses: leinardi/gh-composite-actions/require-job-success@addc113a34e0a96ca2e08218380fdecad2fdd230 # v1.4.2
+        uses: leinardi/gh-composite-actions/require-job-success@653088eb158889f64905968d2a1a11d42436d5f4 # v1.6.0
         with:
           job: audit
           timeout: "15"
