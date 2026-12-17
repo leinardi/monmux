@@ -19,7 +19,7 @@ The port uses the crates shared with the other Rust projects (gotilert, swarm-sc
 bitgauge), from [rust-common](https://github.com/leinardi/rust-common), pinned by release tag.
 `make rust-pin-bump TAG=vX.Y.Z` moves the pin and the next line together.
 
-The current pin is v4.0.0. <!-- rust-pin-current -->
+The current pin is v4.1.0. <!-- rust-pin-current -->
 
 | Crate | Used for | Since |
 | --- | --- | --- |

@@ -17,9 +17,9 @@ repository = "https://github.com/leinardi/monmux"
 # `make rust-pin-bump TAG=vX.Y.Z`. docs/internal/rust-port.md names the current one and says which
 # rust-common crates monmux uses and which it deliberately does not.
 [workspace.dependencies]
-config-layer = { git = "https://github.com/leinardi/rust-common", tag = "v4.0.0", version = "4.0" }
-service-kit = { git = "https://github.com/leinardi/rust-common", tag = "v4.0.0", version = "4.0" }
-repo-meta = { git = "https://github.com/leinardi/rust-common", tag = "v4.0.0", version = "4.0" }
+config-layer = { git = "https://github.com/leinardi/rust-common", tag = "v4.1.0", version = "4.1" }
+service-kit = { git = "https://github.com/leinardi/rust-common", tag = "v4.1.0", version = "4.1" }
+repo-meta = { git = "https://github.com/leinardi/rust-common", tag = "v4.1.0", version = "4.1" }
 # The members' own crates, and the crates more than one member uses.
 monmux-input = { path = "crates/monmux-input" }
 thiserror = "2.0.18"
