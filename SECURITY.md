@@ -29,3 +29,5 @@ supported version.
 If you are running monmux from a distribution package or a Homebrew cask, that is the latest release
 as long as `monmux version` matches the [latest
 tag](https://github.com/leinardi/monmux/releases/latest).
+
+<!-- Throwaway change for a CI check. -->
