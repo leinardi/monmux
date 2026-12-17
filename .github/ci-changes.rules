@@ -1,0 +1,43 @@
+# What a changed path needs in CI, for gh-composite-actions' ci-changes: <outputs> <glob>, the first
+# match wins, and * matches / too. Only the advisory audit (deps) is ever skipped here: every other
+# job runs on every change, documentation included, because the tests read docs/compatibility.md and
+# every link. A path no rule matches runs everything (meta/tests/ci_gates.rs).
+
+# What make audit-deps reads: the graph, its policy, the make targets, the toolchain, the workflow.
+deps  Cargo.lock
+deps  Cargo.toml
+deps  */Cargo.toml
+deps  deny.toml
+deps  Makefile
+deps  .mk/*
+deps  .cargo/*
+deps  rust-toolchain.toml
+deps  scripts/bootstrap-mk-common.sh
+deps  .github/workflows/ci.yaml
+
+none  src/*
+none  tests/*
+none  crates/*
+none  meta/*
+none  catalog/*
+none  packaging/*
+none  scripts/*
+none  docs/*
+none  .github/*
+none  .agents/*
+none  .claude/*
+none  .idea/*
+none  .serena/*
+none  *.md
+none  LICENSE
+none  clippy.toml
+none  rustfmt.toml
+none  checkmake.ini
+none  .pre-commit-config.yaml
+none  .coderabbit.yaml
+none  .editorconfig
+none  .gitignore
+none  .markdownlint-cli2.yaml
+none  .prettierignore
+none  .prettierrc.json
+none  .yamllint.yaml

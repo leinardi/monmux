@@ -42,7 +42,7 @@ verify-scripts: ## Run the shell tests of the hook and release scripts (scratch 
 # even a test that slipped past the guard's other layers cannot start ddcutil or m1ddc
 # (docs/internal/rust-port.md, "The no-exec guard"). cargo-deny and cargo-machete are not here: deny
 # needs the network for its advisory database, and both run as pre-commit hooks and in CI
-# (rust-linux and pre-commit-all).
+# (rust-linux and audit, and pre-commit-all).
 .PHONY: verify
 verify: ## Verify everything (verify-rust and verify-scripts)
 	env MONMUX_NO_EXEC=1 $(MAKE) verify-rust verify-scripts

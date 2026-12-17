@@ -15,25 +15,14 @@
  */
 
 //! The rust-common pins agree: every dependency on leinardi/rust-common names a `vX.Y.Z` tag and the
-//! tag's `X.Y` as its `version`, and all of them share one tag.
+//! tag's `X.Y` as its `version`, and all of them share one tag. The check is `repo_meta::git_pins`,
+//! which holds its negative controls.
 
-use repo_meta::git_pins::{RUST_COMMON_URL, git_pins, root_git_pins};
-use repo_meta::{report, strings};
+use repo_meta::git_pins::{RUST_COMMON_URL, root_git_pins};
+use repo_meta::report;
 
 #[test]
 fn rust_common_pins_agree() {
     let problems = root_git_pins(&meta::repo(), RUST_COMMON_URL);
     assert!(problems.is_empty(), "{}", report(&problems));
-}
-
-/// A tag moved without its `version` fails the build with "failed to select a version"; the check
-/// names it first.
-#[test]
-fn a_tag_only_bump_is_refused() {
-    let manifest = meta::repo().read("Cargo.toml");
-    let pin = "tag = \"v4.0.0\"";
-    assert!(manifest.contains(pin), "the pin moved; update this control");
-    let bumped = manifest.replace(pin, "tag = \"v5.0.0\"");
-    let problems = strings(&git_pins(&[("Cargo.toml", &bumped)], RUST_COMMON_URL));
-    assert!(!problems.is_empty(), "a tag-only bump passed");
 }

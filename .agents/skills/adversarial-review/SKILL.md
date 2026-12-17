@@ -66,11 +66,12 @@ are findings even when lint is green. Load only what the diff touches.
 | `meta/**` | the comment heading each test | a meta-test that can no longer fail is a finding (see below) |
 | tests or test infrastructure | `docs/testing.md` | no-exec enforcement, fake runner only, synthetic serials |
 | `scripts/check-*.sh` and their `*.test.sh` | the comment heading each test | a meta-test that can no longer fail is a finding (see below) |
-| release, packaging, CI: `.github/workflows/release.yaml`, `.mk/release.mk`, `packaging/`, `scripts/release-*.sh`, `scripts/render-cask.sh`, `scripts/previous-catalog.sh` | `docs/release.md`, `.github/`, `.mk/` | documented-but-unimplemented versus accidentally changed; every guarantee of `docs/release.md` kept (below) |
+| release, packaging, CI: `.github/workflows/`, `.github/ci-changes.rules`, `.mk/release.mk`, `packaging/`, `scripts/release-*.sh`, `scripts/render-cask.sh`, `scripts/previous-catalog.sh` | `docs/release.md`, `.github/`, `.mk/` | documented-but-unimplemented versus accidentally changed; every guarantee of `docs/release.md` kept (below) |
 
 A meta-test guards a claim about the repository rather than the product: every workspace member opts
-into the lints, one Rust release and one rust-common tag everywhere, `ci-result` needs every gate,
-no gate passes on nothing, the release pins agree (`meta/tests/`), no test can reach a process
+into the lints, one Rust release and one rust-common tag everywhere, `ci-result` needs every gate
+and accepts only the agreed skips, `.github/ci-changes.rules` knows every file, no gate passes on
+nothing, the release pins agree (`meta/tests/`), no test can reach a process
 (`meta/tests/no_exec.rs`), every Markdown link resolves (`meta/tests/doc_links.rs`), and the
 licence-header and release scripts refuse what they say they refuse (their shell tests). Try to make
 the guarded thing go wrong and see whether the test still notices. A test that passes because its
@@ -135,6 +136,11 @@ a diff:
   records, reproducible archives, the catalog-never-a-patch rule. A change that moves an attestation
   or a signature after the tag push, lets a recovery publish an unrecorded byte, or adds a step that
   runs monmux is critical.
+- **CI skips only the audit.** gh-composite-actions' `ci-changes` decides it from the base's
+  `.github/ci-changes.rules` and fails closed; `ci-result` accepts the skip only on an explicit,
+  lowercase `deps=false`. A skip of any other gating job for what a change touches, a condition that
+  skips on a missing decision, an input of `make audit-deps` under a `none` rule, or an advisories
+  check in another job of `ci.yaml` is a finding.
 - **Commit type matches whether it ships** (`AGENTS.md`'s release table, *Commit messages*).
   `svu` derives the release from Conventional Commits, so a change users should receive typed
   `chore`, `docs`, `refactor` or `perf` never ships, a stray `!` cuts a major, and a word ending
