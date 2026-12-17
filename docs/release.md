@@ -455,7 +455,7 @@ the release requires CI to have passed on the push of the exact commit it releas
 | Job | Runner | What it does |
 | --- | --- | --- |
 | `pre-commit-all` | ubuntu | Every pre-commit hook on every file, minus the cargo hooks, which `rust-linux` runs; fails if a hook changed or created a file. |
-| `scripts` | ubuntu | The shell tests of the licence-header script and of the release scripts (`previous-catalog.sh`, `release-floor.sh`, `release-tar.sh`, `release-manifest.sh`, `release-mode.sh`, `release-notes.sh`, `render-cask.sh`), in scratch repositories and directories. |
+| `scripts` | ubuntu | The shell tests of the release scripts (`previous-catalog.sh`, `release-floor.sh`, `release-tar.sh`, `release-manifest.sh`, `release-mode.sh`, `release-notes.sh`, `render-cask.sh`), in scratch repositories and directories. |
 | `changes` | ubuntu | Decides from the merge commit and the base's `.github/ci-changes.rules` whether the pull request changes an input of `make audit-deps` (gh-composite-actions' `ci-changes`). |
 | `rust-linux` | ubuntu | The Rust workspace: fmt, clippy, the tests (the meta-tests included), the docs and `make rust-deny-offline` (licences, bans, sources). |
 | `audit` | ubuntu, when `changes` asks for it | `make audit-deps`: the advisories. |
