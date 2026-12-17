@@ -80,6 +80,9 @@ RUST_FEATURES ?= --all-features
 # after the shell has parsed the arguments, so a quoted "--locked" is dropped too.
 RUST_DENY_ARGS ?= --workspace
 
+# rust-deny-offline takes RUST_DENY_ARGS too, and passes --frozen (cargo-deny's --locked and
+# --offline) itself, dropping a --locked, --offline or --frozen given here for the same reason.
+
 # The shipped graphs rust-deny-shipped checks the bans of, each on its own: a space-separated list
 # of <manifest>:<config> pairs, a crate's Cargo.toml and the cargo-deny config its shipped graph is
 # held to (crates/agent/Cargo.toml:deny-shipped-agent.toml). Neither may hold a space or a colon.
@@ -164,6 +167,16 @@ rust-doc: ## Check the Rust documentation, warnings as errors
 rust-deny: ## Check the Rust dependencies with cargo-deny (advisories, licences, bans, sources; network)
 	set -- $(RUST_DENY_ARGS); for arg do shift; [ "$$arg" = --locked ] || set -- "$$@" "$$arg"; done; \
 	$(CARGO) deny --locked "$$@" check
+
+# Every check but the advisories, never touching the network: --frozen keeps cargo-deny, and the
+# cargo metadata it runs, offline, so the locked dependencies must already be fetched
+# (cargo fetch --locked); a cold cache fails rather than fetches. For CI's per-change gate, where a
+# newly published advisory against an untouched crate should not fail an unrelated change: run
+# rust-deny (advisories included) where the dependencies change and on a schedule.
+.PHONY: rust-deny-offline
+rust-deny-offline: ## Check licences, bans and sources with cargo-deny (no advisories; offline: run cargo fetch --locked first)
+	set -- $(RUST_DENY_ARGS); for arg do shift; case "$$arg" in --locked|--offline|--frozen) ;; *) set -- "$$@" "$$arg" ;; esac; done; \
+	$(CARGO) deny --frozen "$$@" check bans licenses sources
 
 # One rust-deny-shipped recipe line per pair, so make stops at the first that fails.
 define _RUST_DENY_SHIPPED_LINE
