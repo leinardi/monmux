@@ -115,8 +115,8 @@ repos:
         pass_filenames: false
         require_serial: true
         files: '(\.rs$|(^|/)Cargo\.(toml|lock)$|^rust-toolchain\.toml$)'
-      # The meta crate's tests read the workflows, the pre-commit configuration and the make
-      # fragments, and the catalog's drift tests read models.yaml, docs/compatibility.md and the
+      # The meta crate's tests read the workflows, CI's skip rules, the pre-commit configuration and the
+      # make fragments, and the catalog's drift tests read models.yaml, docs/compatibility.md and the
       # relnotes fixtures, so a change to any of them runs the suite too. MONMUX_NO_EXEC=1 is
       # the belt over the runner's guard: no test may start a process.
       - id: cargo-test
@@ -125,10 +125,12 @@ repos:
         language: system
         pass_filenames: false
         require_serial: true
-        files: '(\.rs$|(^|/)Cargo\.(toml|lock)$|^rust-toolchain\.toml$|^\.github/.*\.ya?ml$|^\.pre-commit-config\.yaml$|^Makefile$|^\.mk/.*\.mk$|^catalog/models\.yaml$|^docs/compatibility\.md$|^crates/catalog-gen/tests/testdata/)'
+        files: '(\.rs$|(^|/)Cargo\.(toml|lock)$|^rust-toolchain\.toml$|^\.github/.*\.ya?ml$|^\.github/ci-changes\.rules$|^\.pre-commit-config\.yaml$|^Makefile$|^\.mk/.*\.mk$|^catalog/models\.yaml$|^docs/compatibility\.md$|^crates/catalog-gen/tests/testdata/)'
       # Dependency-change check, and nothing more: it fires when the dependency graph changes and
-      # needs the network for the advisory database. The rust-linux CI job runs the same check on
-      # every pull request.
+      # needs the network for the advisory database. In CI, rust-linux runs the licences, bans and
+      # sources on every run, and audit the advisories on a pull request that changes a dependency
+      # input. An advisory published against a crate nobody touched is the weekly scheduled-scan's to
+      # find.
       - id: cargo-deny
         name: cargo deny
         entry: cargo deny --workspace --locked check

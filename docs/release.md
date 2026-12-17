@@ -183,12 +183,12 @@ built.
    `ci-green` job runs `require-ci-green` from
    [`leinardi/gh-composite-actions`](https://github.com/leinardi/gh-composite-actions): `ci.yaml`'s
    `ci-result` must have passed on the push of this exact commit to `main`, in that run's newest
-   attempt, or the release fails without building anything. Only the time-sensitive check runs
-   again: the `audit` job runs `make audit-deps` — `cargo deny check advisories` over every crate
-   (the RustSec database `cargo audit` reads too, so it would add nothing) — because advisories are
-   published every day and the dependencies CI scanned may have one now. It needs nothing and
-   nothing needs it, so it runs beside the builds; step 9 waits for it. [What CI proves for a
-   release](#what-ci-proves-for-a-release) lists what moved where.
+   attempt, or the release fails without building anything. Only the time-sensitive check is the
+   release's own: the `audit` job runs `make audit-deps` — `cargo deny check advisories` over every
+   crate (the RustSec database `cargo audit` reads too, so it would add nothing) — because
+   advisories are published every day and CI reads them only on a pull request that changes the
+   dependencies. It needs nothing and nothing needs it, so it runs beside the builds; step 9 waits
+   for it. [What CI proves for a release](#what-ci-proves-for-a-release) lists what moved where.
 3. **Resolve the version**, with gh-composite-actions' `release-version`. Only strict
    `vMAJOR.MINOR.PATCH` tags are releases, `^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$`
    (`RELEASE_TAG_REGEX` in the workflow is the same regex), with no leading zeros, no pre-release
@@ -456,7 +456,9 @@ the release requires CI to have passed on the push of the exact commit it releas
 | --- | --- | --- |
 | `pre-commit-all` | ubuntu | Every pre-commit hook on every file, minus the cargo hooks, which `rust-linux` runs; fails if a hook changed or created a file. |
 | `scripts` | ubuntu | The shell tests of the licence-header script and of the release scripts (`previous-catalog.sh`, `release-floor.sh`, `release-tar.sh`, `release-manifest.sh`, `release-mode.sh`, `release-notes.sh`, `render-cask.sh`), in scratch repositories and directories. |
-| `rust-linux` | ubuntu | The Rust workspace: fmt, clippy, the tests (the meta-tests included), the docs and `make rust-deny`. |
+| `changes` | ubuntu | Decides from the merge commit and the base's `.github/ci-changes.rules` whether the pull request changes an input of `make audit-deps` (gh-composite-actions' `ci-changes`). |
+| `rust-linux` | ubuntu | The Rust workspace: fmt, clippy, the tests (the meta-tests included), the docs and `make rust-deny-offline` (licences, bans, sources). |
+| `audit` | ubuntu, when `changes` asks for it | `make audit-deps`: the advisories. |
 | `rust-macos` | macos | Clippy and the tests on Apple silicon, then `gmake rust-release-darwin-binaries`, the release's macOS build. |
 | `release-dist` | ubuntu | The release's packaging path: `make rust-release-binaries` and `make release-dist` with the pinned zig, cargo-zigbuild and nfpm, then a release manifest written over the result and compared back. |
 | `actionlint` | ubuntu, pull requests | Workflow linting, as inline review comments. |
@@ -465,19 +467,28 @@ the release requires CI to have passed on the push of the exact commit it releas
 | `shellcheck` | ubuntu, pull requests | Shell linting. |
 | `yamllint` | ubuntu, pull requests | YAML linting. |
 | `conventional-commits` | ubuntu, pull requests | Every commit message in the range, because the release version is derived from them. |
-| `ci-result` | ubuntu | Needs every job above except the reviewdog annotation jobs, and fails unless each succeeded; `conventional-commits` may be skipped off pull requests. The one required check, and the job the release's `require-ci-green` reads. |
+| `ci-result` | ubuntu | Needs every job above except the reviewdog annotation jobs, and fails unless each succeeded (gh-composite-actions' `ci-result`); `conventional-commits` may be skipped off pull requests, and `audit` where `changes` decided exactly `deps=false`. The one required check, and the job the release's `require-ci-green` reads. |
 
-Three things there are deliberate:
+Four things there are deliberate:
 
 - **The Rust suite runs on both a Linux and a macOS runner.** Only the code that needs an operating
   system sits behind `#[cfg(target_os = ...)]`, so a compiler or a linter on one OS never builds
   the other's backend; `rust-macos` compiles, lints and tests the macOS code natively on every pull
   request, and builds the release's macOS binary the way the release does. The macOS runner needs no
   `m1ddc` installed, because the suite executes no external binary — [testing.md](testing.md).
+- **The advisories are read only where they can change the answer.** An advisory published against a
+  crate nobody touched must not fail an unrelated pull request, or turn `main` red. `audit`
+  therefore runs on a pull request that changes the dependencies, cargo-deny's configuration, the
+  make targets, the toolchain or `ci.yaml`, or a path the rules do not know, and never on a push or
+  a dispatch. The release audits the commit it releases, and
+  [`scheduled-scan.yaml`](../.github/workflows/scheduled-scan.yaml) audits `main` every week.
+  Anything `changes` cannot establish runs the audit, and no other job is ever skipped for what a
+  change touches: the tests read `docs/compatibility.md` and every link in the documentation.
 - **The pre-commit cache is warmed.**
   [`pre-commit-warmup.yaml`](../.github/workflows/pre-commit-warmup.yaml) refills
   `~/.cache/pre-commit` on every push to `main` that touches `.pre-commit-config.yaml`, under the
-  key the reviewdog composite actions read.
+  key `pre-commit-all` and the reviewdog composite actions read. The Python version is part of that
+  key, so both workflows name the same exact release.
 - **Only `main` writes a cache.** A pull request can read the caches saved on `main`, and nothing a
   pull request saves is readable by `main` or by another pull request, so a save anywhere else
   would only spend the repository's cache quota. The Rust jobs' `rust-cache` steps save with
@@ -493,13 +504,13 @@ changes with the calendar.
 
 | Check | CI (`ci-result` needs it) | Release |
 | --- | --- | --- |
-| Rust fmt, clippy, tests, docs, cargo-deny | `rust-linux` | never runs here; covered by `ci-green` |
+| Rust fmt, clippy, tests, docs, cargo-deny's licences, bans and sources | `rust-linux` | never runs here; covered by `ci-green` |
 | Rust clippy and tests on macOS | `rust-macos` | never runs here; covered by `ci-green` |
 | The macOS release build (`rust-release-darwin-binaries`) | `rust-macos` | runs: `build-macos`, the only build of the shipped binary |
 | The Linux release build, archives, packages, checksums, manifest | `release-dist` | runs: `build-linux` and `release`, the only build of the shipped artifacts |
 | The release scripts' tests | `scripts` | never runs here; covered by `ci-green` |
 | Every pre-commit hook on every file | `pre-commit-all` | never runs here; covered by `ci-green` |
-| Advisories: cargo-deny's (`make audit-deps`) | `rust-linux` (`rust-deny`) | still runs: `audit`, in parallel with the build, required before anything is attested or tagged |
+| Advisories: cargo-deny's (`make audit-deps`) | `audit`, on a pull request that changes their inputs; never on the push | runs: `audit`, in parallel with the build, required before anything is attested or tagged |
 | Sign, attest, manifest, publish | not run | runs: the only signing and publishing |
 
 What that relies on: the commit is the same (the gate compares the run's `head_sha` with the
@@ -558,10 +569,11 @@ Setup that is done by hand, once, in this order.
    one required check is to be `ci-result`, set there as
    `default_branch_required_checks = ["ci-result"]`; it is not set yet. Until it is, nothing stops a
    merge on a red CI, though the release still refuses a commit whose CI did not pass. It needs
-   every gating job of `ci.yaml`, so a new job becomes required by joining its `needs`, not the
-   ruleset; GitHub counts a skipped required job as passing, which is why the jobs themselves are
-   not listed. Once the ruleset is applied, open one pull request and confirm the check reports
-   under exactly the name `ci-result`: a required check that never reports blocks every merge.
+   every gating job of `ci.yaml`, so a new job becomes required by joining its `needs` and the
+   `jobs` it passes the action, not the ruleset; GitHub counts a skipped required job as passing,
+   which is why the jobs themselves are not listed. Once the ruleset is applied, open one pull
+   request and confirm the check reports under exactly the name `ci-result`: a required check that
+   never reports blocks every merge.
 6. **Labels.** `catalog`, for monitor reports and catalog pull requests; confirm `dependencies` and
    `ci` exist for dependabot.
 7. **The release itself.** Record the hardware checklist in [testing.md](testing.md) for every model

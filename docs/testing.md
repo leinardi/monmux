@@ -123,7 +123,8 @@ a command unforgeable.
 **Repository meta-tests.** The `meta` crate checks the repository rather than the product, and reads
 files only: every workspace member opts into the shared lints, one Rust release across
 `rust-toolchain.toml` and `rust-version`, one rust-common tag for every pin, `ci-result` needs every
-gate, no gate carries a flag that makes it pass on nothing, the release toolchain pins agree across
+gate and accepts only the skips `.github/ci-changes.rules` decides, those rules know every file, no
+gate carries a flag that makes it pass on nothing, the release toolchain pins agree across
 the Makefile and both workflows, `no_exec` above, and `doc_links`, which resolves every relative
 Markdown link and anchor (the `docs-links` pre-commit hook runs it on every commit).
 
@@ -184,7 +185,8 @@ make verify-scripts                  # the shell tests of the hook and release s
 make check                           # everything pre-commit runs
 ```
 
-cargo-deny needs the network and runs as a pre-commit hook and in CI rather than in `make verify`.
+cargo-deny's advisories need the network, so it runs as a pre-commit hook and in CI rather than in
+`make verify`.
 
 ## Hardware validation — for a human, by hand
 

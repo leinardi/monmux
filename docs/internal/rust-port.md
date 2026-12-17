@@ -970,7 +970,7 @@ files only:
 | `workspace_lints` | Every member opts into `[workspace.lints]`; the members are listed explicitly |
 | `toolchain` | One Rust release across `rust-toolchain.toml` and `rust-version`; every release target |
 | `rust_common_pins` | Every rust-common dependency names a `vX.Y.Z` tag and its `X.Y`, one tag for all |
-| `ci_gates` | `ci-result` needs every gate; `pre-commit-all` skips only hooks a needed job runs |
+| `ci_gates` | `ci-result` needs every gate and accepts only the agreed skips; `pre-commit-all` skips only hooks a needed job runs; only `audit` reads the advisories; each Rust cache has one writer; one exact Python; `.github/ci-changes.rules` knows every file |
 | `vacuous_flags` | No gate carries a flag that makes it pass on nothing, the Rust flags included |
 | `no_exec` | No test, doctest, bench, example or build script reaches a process; no real runner in the library |
 | `release_pins` | The zig, cargo-zigbuild and `rust-std` pins are one value across the Makefile, both workflows and the toolchain; every `RUST_RELEASE_*` setting is `:=` |

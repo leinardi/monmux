@@ -52,14 +52,20 @@ CI runs no monmux command at all; a workflow that did would be a monitor write b
 
 The release re-runs nothing CI proved: it requires `ci.yaml`'s `ci-result` to have passed on the
 push of the exact commit it releases (gh-composite-actions' `require-ci-green`), runs
-`make audit-deps` again beside the build (cargo-deny's advisories check), and builds the artifacts
-itself: make-common's `rust-release.mk` for
-the static Linux binaries, `.mk/release.mk` for the native macOS binary, the archives, the deb and
-rpm, `checksums.txt` and the cask. Provenance and a signed `release-manifest.json` exist before the
-tag is pushed, and a recovery publishes only bytes that manifest records. A check the release relies
-on must therefore be a job in `ci-result`'s `needs`. Only `main` writes caches (the Rust jobs'
-`rust-cache`, `pre-commit-warmup.yaml`); every other run restores them —
+`make audit-deps` beside the build (cargo-deny's advisories check, which that push skips), and
+builds the artifacts itself: make-common's `rust-release.mk` for the static Linux binaries,
+`.mk/release.mk` for the native macOS binary, the archives, the deb and rpm, `checksums.txt` and the
+cask. Provenance and a signed `release-manifest.json` exist before the tag is pushed, and a recovery
+publishes only bytes that manifest records. A check the release relies on must therefore be a job in
+`ci-result`'s `needs` and `jobs`. Only `main` writes caches (the Rust jobs' `rust-cache`,
+`pre-commit-warmup.yaml`); every other run restores them —
 [`docs/release.md`](docs/release.md#what-ci-proves-for-a-release).
+
+CI skips one job only, the advisory `audit`, when gh-composite-actions' `ci-changes` decides from
+the base's `.github/ci-changes.rules` that a pull request changes none of its inputs; a push skips
+it too. Every other job runs on every change, documentation included, because the tests read
+`docs/compatibility.md` and every link. A new top-level file needs a rule, and a new input of
+`make audit-deps` a `deps` one.
 
 ## What this is
 
@@ -125,6 +131,7 @@ make rust-run ARGS="info"   # run it with the stamps; read-only commands only (H
 make catalog-generate  # re-render models_gen.rs and the docs/compatibility.md region from the YAML
 make catalog-check     # fail if either rendering is stale
 make rust-deny         # cargo-deny: advisories, licences, bans, sources (network)
+make rust-deny-offline # the same without the advisories, offline after cargo fetch --locked (CI)
 make audit-deps        # cargo deny check advisories (network)
 make check             # pre-commit on all files
 make check-stage       # pre-commit on the staging area only
@@ -180,6 +187,7 @@ Run before considering an edit done. `make check` applies to every row.
 | `meta/**` | `MONMUX_NO_EXEC=1 cargo test -p meta` |
 | `scripts/*.sh`, `scripts/lib/**`, their `*.test.sh` | `make verify-scripts`, and the script itself over the tree |
 | `.github/workflows/**` | `pre-commit run actionlint --all-files`, `MONMUX_NO_EXEC=1 cargo test -p meta` (gates, vacuous flags, release pins) |
+| `.github/ci-changes.rules` | `MONMUX_NO_EXEC=1 cargo test -p meta --test ci_gates` |
 | `.pre-commit-config.yaml`, `Makefile`, `.mk/**`, `rust-toolchain.toml` | `make check`, `MONMUX_NO_EXEC=1 cargo test -p meta`, `make help` |
 | `packaging/**`, `.mk/release.mk`, `scripts/release-*.sh`, `scripts/render-cask.sh` | `make verify-scripts`; the `release-dist` CI job builds the packaging path |
 | `**/*.md` | `MONMUX_NO_EXEC=1 cargo test -p meta --test doc_links` (relative links and anchors; the `docs-links` hook); prose wraps at 100 columns |
