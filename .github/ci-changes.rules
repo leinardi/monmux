@@ -37,6 +37,7 @@ none  .pre-commit-config.yaml
 none  .coderabbit.yaml
 none  .editorconfig
 none  .gitignore
+none  .license-headers.conf
 none  .markdownlint-cli2.yaml
 none  .prettierignore
 none  .prettierrc.json

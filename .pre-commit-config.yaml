@@ -60,6 +60,12 @@ repos:
         name: shellcheck (json output)
         args: ["-f", "json", "-x"]
         stages: [manual]
+  # Every governed source file carries the licence header .license-headers.conf asks for. The hook
+  # reads the whole tree on every commit and skips make-common's own files.
+  - repo: https://github.com/leinardi/make-common
+    rev: v1.21.0
+    hooks:
+      - id: check-license-headers
   - repo: local
     hooks:
       - id: prettier-yaml
@@ -75,16 +81,6 @@ repos:
       - id: docs-links
         name: docs links
         entry: env MONMUX_NO_EXEC=1 cargo test --locked -p meta --test doc_links
-        language: system
-        pass_filenames: false
-        always_run: true
-        stages: [pre-commit]
-      # Every source file carries the Apache-2.0 header. Reads the whole tree, so it always runs;
-      # pinned to one stage because always_run makes a hook eligible at every installed stage, and
-      # commit-msg is one of them.
-      - id: check-license-headers
-        name: licence headers
-        entry: scripts/check-license-headers.sh
         language: system
         pass_filenames: false
         always_run: true

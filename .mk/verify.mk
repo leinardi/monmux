@@ -21,12 +21,11 @@ MK_LOCAL_VERIFY_INCLUDED := 1
 # pushed. It runs nothing that writes to a monitor: the tests refuse to start a process at all
 # (docs/testing.md), and nothing here runs monmux.
 
-# The check-license-headers hook script and the release scripts are tested by shell tests against
-# scratch repositories and directories, not by Rust tests: the suite starts no process.
-# They run git, tar, gzip, jq and the script under test, and nothing else.
+# The release scripts are tested by shell tests against scratch repositories and directories, not by
+# Rust tests: the suite starts no process. They run git, tar, gzip, jq and the script under test, and
+# nothing else.
 .PHONY: verify-scripts
-verify-scripts: ## Run the shell tests of the hook and release scripts (scratch repositories only)
-	bash scripts/check-license-headers.test.sh
+verify-scripts: ## Run the shell tests of the release scripts (scratch repositories only)
 	bash scripts/previous-catalog.test.sh
 	bash scripts/release-floor.test.sh
 	bash scripts/release-tar.test.sh

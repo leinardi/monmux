@@ -128,12 +128,11 @@ gate carries a flag that makes it pass on nothing, the release toolchain pins ag
 the Makefile and both workflows, `no_exec` above, and `doc_links`, which resolves every relative
 Markdown link and anchor (the `docs-links` pre-commit hook runs it on every commit).
 
-**Script tests.** The pre-commit script that holds the repository to a rule,
-`scripts/check-license-headers.sh`, and the release scripts are tested by shell scripts beside them
-rather than by Rust tests, because a test that ran them would have to start a process. The shell
-tests drive git in scratch repositories, with every variable that could point git at the repository
-being committed removed first (`scripts/lib/scratch-git.sh`), and run nothing else: never monmux,
-`ddcutil` or `m1ddc`. `make verify-scripts` runs them, and so does CI's `scripts` job.
+**Script tests.** The release scripts are tested by shell scripts beside them rather than by Rust
+tests, because a test that ran them would have to start a process. The shell tests drive git
+in scratch repositories, with every variable that could point git at the repository being committed
+removed first (`scripts/lib/scratch-git.sh`), and run nothing else: never monmux, `ddcutil` or
+`m1ddc`. `make verify-scripts` runs them, and so does CI's `scripts` job.
 
 **Cross-compilation.** Only the code that needs an operating system sits behind
 `#[cfg(target_os = "linux")]` or `#[cfg(target_os = "macos")]`; the parsers and decisions of both
@@ -181,7 +180,7 @@ make verify                          # the rows below except make check, with MO
 make verify-rust                     # build, fmt, clippy, tests and docs of the Rust workspace
 MONMUX_NO_EXEC=1 cargo test --workspace --locked
 MONMUX_NO_EXEC=1 cargo test --workspace --locked catalog::tests   # one module, by name
-make verify-scripts                  # the shell tests of the hook and release scripts
+make verify-scripts                  # the shell tests of the release scripts
 make check                           # everything pre-commit runs
 ```
 

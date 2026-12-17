@@ -125,7 +125,7 @@ the human can update the issue. Agents do not open or edit those issues unprompt
 ```bash
 make verify            # everything below, with MONMUX_NO_EXEC=1: verify-rust and verify-scripts
 make verify-rust       # rust-build, rust-fmt-check, rust-clippy (-D warnings), rust-test, rust-doc
-make verify-scripts    # the shell tests of the hook and release scripts (scratch git repositories)
+make verify-scripts    # the shell tests of the release scripts (scratch git repositories)
 make rust-dist         # build ./dist/monmux for the host, with the version stamps
 make rust-run ARGS="info"   # run it with the stamps; read-only commands only (HARD RULE)
 make catalog-generate  # re-render models_gen.rs and the docs/compatibility.md region from the YAML
@@ -334,10 +334,10 @@ by construction.
   `RUST_STAMP_PREFIX`), and reach the library through `Deps::build`.
 - Every Rust and shell file, the Makefile and the repo-local `.mk` fragments start with the Apache
   2.0 header from `.idea/copyright/Apache_2_0.xml`, dated by the file's first commit.
-  `scripts/check-license-headers.sh` enforces it as an always-run pre-commit hook; make-common's
-  fetched files are exempt.
+  The always-run `check-license-headers` pre-commit hook, from make-common, enforces it with
+  `.license-headers.conf`; make-common's fetched files are exempt.
 - The meta-tests under `meta/` read files only; they use none of `repo-meta`'s helpers that run
-  git or cargo. The hook and release scripts are tested by shell tests against scratch git
+  git or cargo. The release scripts are tested by shell tests against scratch git
   repositories (`make verify-scripts`), because no Rust test starts a process.
 - Test fixtures contain synthetic serials and UUIDs only, from a fixed allowlist that a test
   enforces over `tests/testdata/`. Never commit a real serial. The whitespace pre-commit hooks skip

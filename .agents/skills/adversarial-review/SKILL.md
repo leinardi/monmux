@@ -73,8 +73,8 @@ into the lints, one Rust release and one rust-common tag everywhere, `ci-result`
 and accepts only the agreed skips, `.github/ci-changes.rules` knows every file, no gate passes on
 nothing, the release pins agree (`meta/tests/`), no test can reach a process
 (`meta/tests/no_exec.rs`), every Markdown link resolves (`meta/tests/doc_links.rs`), and the
-licence-header and release scripts refuse what they say they refuse (their shell tests). Try to make
-the guarded thing go wrong and see whether the test still notices. A test that passes because its
+release scripts refuse what they say they refuse (their shell tests). Try to make the guarded thing
+go wrong and see whether the test still notices. A test that passes because its
 input is empty, its walk found no files, its allowlist entry outlived the line it excused, or its
 rule never ran is a false pass.
 
