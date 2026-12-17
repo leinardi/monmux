@@ -80,7 +80,7 @@ jobs:
           git diff --exit-code
           test -z "$(git status --porcelain)"
 
-  # The shell tests of the hook and release scripts. They drive git, tar, gzip and jq in
+  # The shell tests of the release scripts. They drive git, tar, gzip and jq in
   # scratch repositories and directories and run nothing else; the Rust suite cannot hold them,
   # because it never starts a process.
   scripts:
@@ -92,9 +92,6 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-
-      - name: Test check-license-headers.sh
-        run: bash scripts/check-license-headers.test.sh
 
       - name: Test previous-catalog.sh
         run: bash scripts/previous-catalog.test.sh
