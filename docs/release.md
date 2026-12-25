@@ -567,14 +567,12 @@ Setup that is done by hand, once, in this order.
    rulesets are managed as code in
    [`leinardi/gh-leinardi-iac`](https://github.com/leinardi/gh-leinardi-iac), in the `repo_monmux`
    module of `stacks/github-repos/repos.tf`, never by hand: a change is a pull request there. The
-   one required check of CI is to be `ci-result`, set there as
-   `default_branch_required_checks = ["ci-result"]`; it is not set yet. Until it is, nothing stops a
-   merge on a red CI, though the release still refuses a commit whose CI did not pass. It needs
-   every gating job of `ci.yaml`, so a new job becomes required by joining its `needs` and the
-   `jobs` it passes the action, not the ruleset; GitHub counts a skipped required job as passing,
-   which is why the jobs themselves are not listed. Once the ruleset is applied, open one pull
-   request and confirm the check reports under exactly the name `ci-result`: a required check that
-   never reports blocks every merge.
+   one required check of CI is `ci-result`, set there as
+   `default_branch_required_checks = ["ci-result"]`. It needs every gating job of `ci.yaml`, so a
+   new job becomes required by joining its `needs` and the `jobs` it passes the action, not the
+   ruleset; GitHub counts a skipped required job as passing, which is why the jobs themselves are
+   not listed. After a change to that list, open one pull request and confirm the check reports
+   under exactly the name the ruleset has: a required check that never reports blocks every merge.
 6. **Labels.** `catalog`, for monitor reports and catalog pull requests; confirm `dependencies` and
    `ci` exist for dependabot.
 7. **The release itself.** Record the hardware checklist in [testing.md](testing.md) for every model

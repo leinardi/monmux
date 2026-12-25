@@ -42,8 +42,8 @@ Read the stated **intent** (`git log --oneline` for the range, any linked issue 
 change that does something other than what it claims is a finding. Read every changed file in
 full, not just the hunks, and for non-trivial changes the callers, implementations, tests and
 docs of what changed, found with a reference search, not assumed from the diff: a signature or
-behaviour change is only safe if every call site agrees. A change under a build tag or
-`#[cfg(target_os = ...)]` needs its counterpart on the other OS checked too.
+behaviour change is only safe if every call site agrees. A change under `#[cfg(target_os = ...)]`
+needs its counterpart on the other OS checked too.
 
 ## Authority (path → authority)
 
@@ -65,7 +65,7 @@ are findings even when lint is green. Load only what the diff touches.
 | `src/cli` (flags, output, `usage.rs`, `render/`), `tests/cli`, `tests/testdata/json` | `README.md`, `docs/troubleshooting.md`, `docs/json.md`, `docs/migration.md` | exit codes 0/1/2/64, redaction including the rejected-command-line path, `schemaVersion`, omitted-not-empty fields, `error` objects, a golden change as a contract change |
 | `meta/**` | the comment heading each test | a meta-test that can no longer fail is a finding (see below) |
 | tests or test infrastructure | `docs/testing.md` | no-exec enforcement, fake runner only, synthetic serials |
-| `scripts/check-*.sh` and their `*.test.sh` | the comment heading each test | a meta-test that can no longer fail is a finding (see below) |
+| `scripts/*.sh`, `scripts/lib/` and their `*.test.sh` | the comment heading each script | a shell test that can no longer fail is a finding (see below) |
 | release, packaging, CI: `.github/workflows/`, `.github/ci-changes.rules`, `.mk/release.mk`, `packaging/`, `scripts/release-*.sh`, `scripts/render-cask.sh`, `scripts/previous-catalog.sh` | `docs/release.md`, `.github/`, `.mk/` | documented-but-unimplemented versus accidentally changed; every guarantee of `docs/release.md` kept (below) |
 
 A meta-test guards a claim about the repository rather than the product: every workspace member opts
@@ -85,7 +85,7 @@ review.
 ## Repository invariants
 
 `AGENTS.md`'s fail-closed invariants 1–6 and its two blast-radius rules (*Never add a raw VCP
-command*, *Backends only execute a `Command` produced by `Plan`*) are the checklist: read them
+command*, *Backends only execute a `Command` produced by `plan`*) are the checklist: read them
 there, not from memory. Weakening any of them is normally **critical**. What each looks like in
 a diff:
 
@@ -152,7 +152,7 @@ a diff:
 Review-only invariants that AGENTS.md states briefly or not at all:
 
 - **Tool paths are trust-checked once, in one place.** Both backends resolve
-  through `backend.ResolveTool`: PATH or an absolute configured path, symlinks
+  through `backend::resolve_tool`: PATH or an absolute configured path, symlinks
   followed, plain file only, and refused if the file or its directory is
   writable by group or other. A second copy of this check, or a backend
   bypassing it, is a finding.
@@ -179,7 +179,7 @@ Review-only invariants that AGENTS.md states briefly or not at all:
 
 ## Adversarial passes
 
-Beyond the generic passes (logic, nil and empty input, aliasing, error handling, concurrency,
+Beyond the generic passes (logic, absent and empty input, aliasing, error handling, concurrency,
 resources, security), run these with a "how would I make this fail" framing, and name one
 concrete failing input per candidate rather than asserting "looks fine".
 
@@ -194,11 +194,10 @@ concrete failing input per candidate rather than asserting "looks fine".
   one matching and one not, an identity that matches two catalog entries, a
   display that appears between enumeration and execute, a `--serial` pin that
   matches nothing or matches more than one.
-- **Refusal correctness:** for each new or reordered branch, confirm the reason
-  is the accurate one, that the identities attached to it are the right ones,
-  and that the branch really precedes any execution. Look for a refusal
-  constructed after `Run` was called, and for an error that merely wraps a
-  refusal being reported as one.
+- **Refusal correctness:** for each new or reordered branch, confirm the reason is the accurate one,
+  that the identities attached to it are the right ones, and that the branch really precedes any
+  execution. Look for a refusal constructed after `Runner::run` was called, and for an error that
+  merely wraps a refusal being reported as one.
 - **Write path:** what `plan` prints versus what `execute` builds; the
   re-verification comparison (bus, identity fields, which mismatch counts);
   a tool that started and failed versus one that never started; a non-zero
@@ -208,9 +207,9 @@ concrete failing input per candidate rather than asserting "looks fine".
   fields, extra displays, locale or version differences, a version below the
   floor, partially readable sysfs, permission errors on `/dev/i2c-*`. Feed the
   parser the ugliest capture you can construct in `testdata/`.
-- **Redaction:** inspect every new format string, error, log line, rendered
-  command, doctor check detail and struct `String()` method for a serial, a
-  serial string, EDID hex or a macOS UUID reaching output without the
+- **Redaction:** inspect every new format string, error, log line, rendered command, doctor check
+  detail, `Display` impl and `{:?}` of a type that holds an identity (`Debug` is derived and masks
+  nothing) for a serial, a serial string, EDID hex or a macOS UUID reaching output without the
   `--show-serial` gate. Search for identity fields crossing into a message.
 - **Config and flags:** unknown key, duplicate key, a number where text is
   expected, empty file, missing file, unreadable file, relative `ddcutil_path`,
@@ -251,7 +250,7 @@ Ask the one question the HARD RULE and the invariants are built on: does this ch
 new place where something from outside monmux — a flag, a config key, an environment variable,
 a tool's output — becomes a byte sent to a monitor, a write decision, or a program that gets
 executed? If it does, walk the identify-before-writing, enabled-inputs, raw-VCP and
-`Plan`/`Execute` invariants against it.
+`plan`/`execute` invariants against it.
 
 ### (b) Deletion smell
 
@@ -317,10 +316,11 @@ missing, such as a backend or shared-file change with no cross-OS lint reported 
 `aarch64-apple-darwin` clippy run, or CI's `rust-macos`). Judge what is missing against
 `AGENTS.md`'s *Validation matrix*: every changed path owes the checks its row names. A failure in
 that evidence caused by the change is a confirmed finding. Never say that a check you did not see
-passed, and a skipped test (`SKIP` in `-v` output) is not a pass. When invoked directly, one focused
-test (`MONMUX_NO_EXEC=1 cargo test --workspace --locked <name>`) may be run to confirm a single
-suspected finding, never a full suite or gate; the suite executes no external binary. A candidate
-that is neither reproduced nor traced end to end is dropped: a vague "consider" is not a finding.
+passed, and an ignored test (`ignored` in cargo's output) is not a pass. When invoked directly, one
+focused test (`MONMUX_NO_EXEC=1 cargo test --workspace --locked <name>`) may be run to confirm a
+single suspected finding, never a full suite or gate; the suite executes no external binary. A
+candidate that is neither reproduced nor traced end to end is dropped: a vague "consider" is not a
+finding.
 
 Hardware behaviour is never something you run. A finding that can only be settled on real
 hardware gets the exact command for the human to run and is marked unresolved.

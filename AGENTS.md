@@ -61,11 +61,11 @@ publishes only bytes that manifest records. A check the release relies on must t
 `pre-commit-warmup.yaml`); every other run restores them —
 [`docs/release.md`](docs/release.md#what-ci-proves-for-a-release).
 
-CI skips one job only, the advisory `audit`, when gh-composite-actions' `ci-changes` decides from
-the base's `.github/ci-changes.rules` that a pull request changes none of its inputs; a push skips
-it too. Every other job runs on every change, documentation included, because the tests read
-`docs/compatibility.md` and every link. A new top-level file needs a rule, and a new input of
-`make audit-deps` a `deps` one.
+For what a change touches, CI skips one job only, the advisory `audit`, when gh-composite-actions'
+`ci-changes` decides from the base's `.github/ci-changes.rules` that a pull request changes none of
+its inputs; a push skips it too. Every other job runs on every change, documentation included,
+because the tests read `docs/compatibility.md` and every link. A new top-level file needs a rule,
+and a new input of `make audit-deps` a `deps` one.
 
 ## What this is
 
@@ -123,7 +123,7 @@ the human can update the issue. Agents do not open or edit those issues unprompt
 ## Common commands
 
 ```bash
-make verify            # everything below, with MONMUX_NO_EXEC=1: verify-rust and verify-scripts
+make verify            # verify-rust and verify-scripts, with MONMUX_NO_EXEC=1
 make verify-rust       # rust-build, rust-fmt-check, rust-clippy (-D warnings), rust-test, rust-doc
 make verify-scripts    # the shell tests of the release scripts (scratch git repositories)
 make rust-dist         # build ./dist/monmux for the host, with the version stamps
@@ -185,7 +185,7 @@ Run before considering an edit done. `make check` applies to every row.
 | `src/cli/**` output, `tests/testdata/json/**` | `MONMUX_NO_EXEC=1 cargo test --test cli`; a golden that changed is a JSON contract change: `docs/json.md`, `docs/migration.md` |
 | `Cargo.toml` dependencies, `Cargo.lock`, `deny.toml` | `make rust-deny` (network), `cargo machete` (the `cargo-machete` hook) |
 | `meta/**` | `MONMUX_NO_EXEC=1 cargo test -p meta` |
-| `scripts/*.sh`, `scripts/lib/**`, their `*.test.sh` | `make verify-scripts`, and the script itself over the tree |
+| `scripts/*.sh`, `scripts/lib/**`, their `*.test.sh` | `make verify-scripts` |
 | `.github/workflows/**` | `pre-commit run actionlint --all-files`, `MONMUX_NO_EXEC=1 cargo test -p meta` (gates, vacuous flags, release pins) |
 | `.github/ci-changes.rules` | `MONMUX_NO_EXEC=1 cargo test -p meta --test ci_gates` |
 | `.pre-commit-config.yaml`, `Makefile`, `.mk/**`, `rust-toolchain.toml` | `make check`, `MONMUX_NO_EXEC=1 cargo test -p meta`, `make help` |
@@ -296,12 +296,13 @@ a compiled-in entry by name and cannot invent one, so the bytes still come from 
 configuration key can arm it. The only bytes that reach a monitor come from a `catalog::Operation`,
 which only the `catalog` module can build, from a compiled-in table entry with graded evidence.
 Adding an input or a model means editing the catalog YAML, supplying the evidence, and running
-`make catalog-generate` to re-render `models_gen.rs` — commit both — see
-[`docs/adding-a-monitor.md`](docs/adding-a-monitor.md). A new connector *kind* is the one
-exception: the kinds are a closed list in `crates/monmux-input`, so a monitor with an input nobody
-has named yet is a Rust change there, added with the first model that needs it. A new *port* of a
-kind that already exists (`hdmi3`, `usb-c2`) is only a YAML edit. The YAML is a build input read at
-development time only: the binary contains no catalog parser and reads no catalog file at run time.
+`make catalog-generate` to re-render `models_gen.rs` and the region of `docs/compatibility.md` —
+commit all three — see [`docs/adding-a-monitor.md`](docs/adding-a-monitor.md). A new connector
+*kind* is the one exception: the kinds are a closed list in `crates/monmux-input`, so a monitor with
+an input nobody has named yet is a Rust change there, added with the first model that needs it. A
+new *port* of a kind that already exists (`hdmi3`, `usb-c2`) is only a YAML edit. The YAML is a
+build input read at development time only: the binary contains no catalog parser and reads no
+catalog file at run time.
 
 A `Mechanism` is added the same way, together with the first model that needs it, and a **disabled**
 record counts as that model: the point is that the mechanism arrives with evidence attached, not
@@ -388,15 +389,16 @@ count). The App `leinardi-ai-review-public` posts the results. It replaces CodeR
 
 ## Commit messages
 
-All commits MUST be Conventional Commits 1.0.0 **with a scope**: `<type>(<scope>)[!]:
-<description>`, optional blank-line body and footers. Enforced by the `conventional-pre-commit`
-`commit-msg` hook (`--force-scope`) and by the `conventional-commits` CI job. Types: `feat`, `fix`,
-`docs`, `test`, `refactor`, `perf`, `build`, `ci`, `chore`, `style`, `revert`. Breaking changes use
-`!` before `:` or a `BREAKING CHANGE:` footer. `scripts/release-notes.sh` builds the changelog from
-these subjects: `feat`/`fix` with the `catalog` scope go under "Catalog", other `feat` under
-"Features", other `fix` under "Bug fixes", and `docs`, `chore`, `ci`, `test` and `style` are left
-out. Examples: `feat(cli): add switch --json`, `fix(release): emit postflight_steps in the Homebrew
-cask`.
+All commits MUST be Conventional Commits 1.0.0 **with a scope**:
+`<type>(<scope>)[!]: <description>`, optional blank-line body and footers. Enforced by the
+`conventional-pre-commit` `commit-msg` hook (`--force-scope`) and by the `conventional-commits` CI
+job. Types: `feat`, `fix`, `docs`, `test`, `refactor`, `perf`, `build`, `ci`, `chore`, `style`,
+`revert`. Breaking changes use `!` before `:` or a `BREAKING CHANGE:` footer.
+`scripts/release-notes.sh` builds the changelog from these subjects: `feat`/`fix` with the `catalog`
+scope go under "Catalog", other `feat` under "Features", other `fix` under "Bug fixes", `perf`,
+`refactor`, `build` and `revert` under "Other changes", and `docs`, `chore`, `ci`, `test` and
+`style` are left out. Examples: `feat(cli): add switch --json`,
+`fix(release): emit postflight_steps in the Homebrew cask`.
 
 The cask commit the release workflow pushes to `leinardi/homebrew-tap` (`chore(cask): monmux <tag>`
 in `.github/workflows/release.yaml`) must stay conventional and scoped too: the tap's history is
