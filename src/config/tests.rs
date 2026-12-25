@@ -92,6 +92,18 @@ fn a_value_that_is_not_text_is_refused() {
     );
 }
 
+/// A leading zero before an 8 or a 9 is no octal number, and a boolean in another case is no
+/// boolean: both are text, kept as written.
+#[test]
+fn an_unquoted_value_that_is_no_number_or_boolean_is_text() {
+    for value in ["0899", "tRuE"] {
+        assert_eq!(
+            parse(&format!("serial: {value}\n")).map(|config| config.serial),
+            Ok(Some(value.to_owned()))
+        );
+    }
+}
+
 /// A duplicate key is refused by the YAML reader itself, so a second, contradicting pin cannot
 /// silently win.
 #[test]
