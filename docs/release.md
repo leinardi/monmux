@@ -422,7 +422,8 @@ workflow and the Makefile of the very commit it releases, so it gets the same pi
 human's job to bump.
 
 **Every action is pinned to a full commit SHA**, with the version in a trailing comment, in every
-workflow. A tag is a mutable pointer: `@v7` resolves to whatever that tag points at on the day the
+workflow, except `ai-code-review` in `ai-review.yaml`, the maintainer's own, followed by its tag
+`v1`. A tag is a mutable pointer: `@v7` resolves to whatever that tag points at on the day the
 job runs, and an action that moves — or whose repository is compromised — would execute inside the
 release job, which holds `contents: write`, an OIDC identity good for Cloudsmith, and the tap token.
 A SHA cannot be moved. Dependabot updates the pins and rewrites the comment, so this costs nothing
@@ -467,7 +468,7 @@ the release requires CI to have passed on the push of the exact commit it releas
 | `shellcheck` | ubuntu, pull requests | Shell linting. |
 | `yamllint` | ubuntu, pull requests | YAML linting. |
 | `conventional-commits` | ubuntu, pull requests | Every commit message in the range, because the release version is derived from them. |
-| `ci-result` | ubuntu | Needs every job above except the reviewdog annotation jobs, and fails unless each succeeded (gh-composite-actions' `ci-result`); `conventional-commits` may be skipped off pull requests, and `audit` where `changes` decided exactly `deps=false`. The one required check, and the job the release's `require-ci-green` reads. |
+| `ci-result` | ubuntu | Needs every job above except the reviewdog annotation jobs, and fails unless each succeeded (gh-composite-actions' `ci-result`); `conventional-commits` may be skipped off pull requests, and `audit` where `changes` decided exactly `deps=false`. The one required check of CI, and the job the release's `require-ci-green` reads. |
 
 Four things there are deliberate:
 
@@ -566,7 +567,7 @@ Setup that is done by hand, once, in this order.
    rulesets are managed as code in
    [`leinardi/gh-leinardi-iac`](https://github.com/leinardi/gh-leinardi-iac), in the `repo_monmux`
    module of `stacks/github-repos/repos.tf`, never by hand: a change is a pull request there. The
-   one required check is to be `ci-result`, set there as
+   one required check of CI is to be `ci-result`, set there as
    `default_branch_required_checks = ["ci-result"]`; it is not set yet. Until it is, nothing stops a
    merge on a red CI, though the release still refuses a commit whose CI did not pass. It needs
    every gating job of `ci.yaml`, so a new job becomes required by joining its `needs` and the

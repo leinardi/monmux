@@ -155,6 +155,9 @@ before writing Rust. A few that come up constantly:
 - Keep pull requests focused: one logical change each.
 - All checks must pass before merge.
 
+An automatic reviewer comments on pull requests. On one from a fork, a maintainer starts it. If one
+of its findings is wrong, say why in its conversation.
+
 ## Reporting security issues
 
 Privately, through GitHub's security advisories — see [SECURITY.md](SECURITY.md).
