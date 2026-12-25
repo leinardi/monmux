@@ -50,23 +50,6 @@ Hardware validation is a checklist the human runs; agents prepare the commands a
 
 CI runs no monmux command at all; a workflow that did would be a monitor write by automation.
 
-The release re-runs nothing CI proved: it requires `ci.yaml`'s `ci-result` to have passed on the
-push of the exact commit it releases (gh-composite-actions' `require-ci-green`), runs
-`make audit-deps` beside the build (cargo-deny's advisories check, which that push skips), and
-builds the artifacts itself: make-common's `rust-release.mk` for the static Linux binaries,
-`.mk/release.mk` for the native macOS binary, the archives, the deb and rpm, `checksums.txt` and the
-cask. Provenance and a signed `release-manifest.json` exist before the tag is pushed, and a recovery
-publishes only bytes that manifest records. A check the release relies on must therefore be a job in
-`ci-result`'s `needs` and `jobs`. Only `main` writes caches (the Rust jobs' `rust-cache`,
-`pre-commit-warmup.yaml`); every other run restores them —
-[`docs/release.md`](docs/release.md#what-ci-proves-for-a-release).
-
-For what a change touches, CI skips one job only, the advisory `audit`, when gh-composite-actions'
-`ci-changes` decides from the base's `.github/ci-changes.rules` that a pull request changes none of
-its inputs; a push skips it too. Every other job runs on every change, documentation included,
-because the tests read `docs/compatibility.md` and every link. A new top-level file needs a rule,
-and a new input of `make audit-deps` a `deps` one.
-
 ## What this is
 
 `monmux` is a cross-platform Rust CLI that switches **supported monitors** between video inputs,
@@ -107,13 +90,9 @@ Documentation, and what each page is for:
 | [`CONTRIBUTING.md`](CONTRIBUTING.md) | Prerequisites, workflow, and the catalog evidence rule. |
 
 A change to the catalog is a change to [`catalog/models.yaml`](catalog/models.yaml) followed by
-`make catalog-generate`,
-which re-renders both `src/catalog/models_gen.rs` and the marked region of
+`make catalog-generate`, which re-renders both `src/catalog/models_gen.rs` and the marked region of
 [`docs/compatibility.md`](docs/compatibility.md) — the table and the per-model notes. Commit all
-three. Three tests fail the build if they disagree: two in `crates/catalog-gen/tests/drift.rs`
-compare each rendered file against a fresh rendering of the YAML, and
-`catalog::tests::compatibility` reads the document back and compares it against the compiled
-catalog. Do not hand-edit inside the markers.
+three: tests fail the build when they disagree. Do not hand-edit inside the markers.
 
 Each recorded, not write-enabled model also has an open `Help verify: <Vendor> <Model>` GitHub issue
 whose body copies its values, and nothing checks that copy. A catalog change that enables a model
@@ -152,10 +131,8 @@ The macOS-only code, linted from Linux (compiled, never run):
 cargo clippy --target aarch64-apple-darwin --workspace --all-targets --all-features --locked -- -D warnings
 ```
 
-Release targets, run by `.github/workflows/release.yaml` and CI's `release-dist` job, never needed
-for a change: `rust-release-binaries` (static musl Linux binaries, pinned zig and cargo-zigbuild),
-`rust-release-darwin-binaries` (the native Apple-silicon binary, macOS only), `release-dist`
-(archives, deb and rpm, checksums), `release-cask`, `release-nfpm-install` — [`docs/release.md`](docs/release.md).
+The `rust-release-*` and `release-*` targets are for `.github/workflows/release.yaml` and CI's
+`release-dist` job, never needed for a change — [`docs/release.md`](docs/release.md).
 
 The Makefile pulls shared snippets from `leinardi/make-common@v1` into `.mk/` on first run. To
 refresh: `make mk-common-update`. Repo-local make targets live in `.mk/verify.mk`, `.mk/catalog.mk`,
@@ -192,6 +169,20 @@ Run before considering an edit done. `make check` applies to every row.
 | `packaging/**`, `.mk/release.mk`, `scripts/release-*.sh`, `scripts/render-cask.sh` | `make verify-scripts`; the `release-dist` CI job builds the packaging path |
 | `**/*.md` | `MONMUX_NO_EXEC=1 cargo test -p meta --test doc_links` (relative links and anchors; the `docs-links` hook); prose wraps at 100 columns |
 | `.claude/settings.json` | `make check` (`check-json`) |
+
+## CI and release
+
+[`docs/release.md`](docs/release.md) has both in full. What an edit has to keep:
+
+- The release re-runs nothing CI proved: it requires `ci.yaml`'s `ci-result` to have passed on the
+  push of the exact commit it releases, and runs only `make audit-deps` again. A check the release
+  relies on must therefore be a job in `ci-result`'s `needs` and `jobs`.
+- Provenance and a signed `release-manifest.json` exist before the tag is pushed, and a recovery
+  publishes only bytes that manifest records.
+- Only `main` writes caches (the Rust jobs' `rust-cache`, `pre-commit-warmup.yaml`).
+- For what a change touches, CI skips one job only, the advisory `audit`, as the base's
+  `.github/ci-changes.rules` decides; a push skips it too. A new top-level file needs a rule there,
+  and a new input of `make audit-deps` a `deps` one.
 
 ## Module map
 
@@ -393,21 +384,10 @@ All commits MUST be Conventional Commits 1.0.0 **with a scope**:
 `<type>(<scope>)[!]: <description>`, optional blank-line body and footers. Enforced by the
 `conventional-pre-commit` `commit-msg` hook (`--force-scope`) and by the `conventional-commits` CI
 job. Types: `feat`, `fix`, `docs`, `test`, `refactor`, `perf`, `build`, `ci`, `chore`, `style`,
-`revert`. Breaking changes use `!` before `:` or a `BREAKING CHANGE:` footer.
-`scripts/release-notes.sh` builds the changelog from these subjects: `feat`/`fix` with the `catalog`
-scope go under "Catalog", other `feat` under "Features", other `fix` under "Bug fixes", `perf`,
-`refactor`, `build` and `revert` under "Other changes", and `docs`, `chore`, `ci`, `test` and
-`style` are left out. Examples: `feat(cli): add switch --json`,
+`revert`. Breaking changes use `!` before `:` or a `BREAKING CHANGE:` footer. The release notes
+group these subjects, the `catalog` scope first, and leave out `docs`, `chore`, `ci`, `test` and
+`style` ([`docs/release.md`](docs/release.md#versioning)). Examples: `feat(cli): add switch --json`,
 `fix(release): emit postflight_steps in the Homebrew cask`.
-
-The cask commit the release workflow pushes to `leinardi/homebrew-tap` (`chore(cask): monmux <tag>`
-in `.github/workflows/release.yaml`) must stay conventional and scoped too: the tap's history is
-checked the same way.
-
-During the Rust port every commit on the port's branches used a type that does not release
-(`build`, `test`, `ci`, `chore`, `docs`, `refactor`); the one releasing commit was the cutover,
-`feat(cli)!: replace the Go implementation with Rust` with a `BREAKING CHANGE:` footer, which
-makes v1.0.0.
 
 Release versions are derived by `svu` from the commits since the last tag, so a wrong type ships a
 wrong version:
