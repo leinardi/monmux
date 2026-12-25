@@ -66,7 +66,7 @@ are findings even when lint is green. Load only what the diff touches.
 | `meta/**` | the comment heading each test | a meta-test that can no longer fail is a finding (see below) |
 | tests or test infrastructure | `docs/testing.md` | no-exec enforcement, fake runner only, synthetic serials |
 | `scripts/*.sh`, `scripts/lib/` and their `*.test.sh` | the comment heading each script | a shell test that can no longer fail is a finding (see below) |
-| release, packaging, CI: `.github/workflows/`, `.github/ci-changes.rules`, `.mk/release.mk`, `packaging/`, `scripts/release-*.sh`, `scripts/render-cask.sh`, `scripts/previous-catalog.sh` | `docs/release.md`, `.github/`, `.mk/` | documented-but-unimplemented versus accidentally changed; every guarantee of `docs/release.md` kept (below) |
+| release, packaging, CI: `.github/`, `Makefile`, `.mk/`, `packaging/`, `scripts/`, `rust-toolchain.toml`, `crates/catalog-gen`'s `relnotes`, `docs/release.md` | [`references/release-and-ci.md`](references/release-and-ci.md), `docs/release.md` | documented-but-unimplemented versus accidentally changed; every guarantee of `docs/release.md` kept |
 
 A meta-test guards a claim about the repository rather than the product: every workspace member opts
 into the lints, one Rust release and one rust-common tag everywhere, `ci-result` needs every gate
@@ -130,24 +130,11 @@ a diff:
   `tests/testdata/json/` without the matching `docs/json.md` and `docs/migration.md` change, or a
   golden rewritten to make a failing test pass, is a finding: the GNOME extension copies those
   files.
-- **The release pipeline.** `docs/release.md` is the list of guarantees: `require-ci-green`, the
-  fresh audit required before the tag, builds in read-only jobs, provenance and a signed
-  `release-manifest.json` before the tag push, a recovery that publishes only bytes the manifest
-  records, reproducible archives, the catalog-never-a-patch rule. A change that moves an attestation
-  or a signature after the tag push, lets a recovery publish an unrecorded byte, or adds a step that
-  runs monmux is critical.
-- **CI skips only the audit.** gh-composite-actions' `ci-changes` decides it from the base's
-  `.github/ci-changes.rules` and fails closed; `ci-result` accepts the skip only on an explicit,
-  lowercase `deps=false`. A skip of any other gating job for what a change touches, a condition that
-  skips on a missing decision, an input of `make audit-deps` under a `none` rule, or an advisories
-  check in another job of `ci.yaml` is a finding.
-- **Commit type matches whether it ships** (`AGENTS.md`'s release table, *Commit messages*).
-  `svu` derives the release from Conventional Commits, so a change users should receive typed
-  `chore`, `docs`, `refactor` or `perf` never ships, a stray `!` cuts a major, and a word ending
-  in `feat` or `fix` right before a colon anywhere in a subject counts as that type. A release
-  that adds or moves a byte monmux can send is at least a minor (the catalog rule), never a
-  patch. PRs land as merge commits, so every commit in the range counts, not just the title
-  (`docs/release.md`).
+- **Commit type matches whether it ships** (`AGENTS.md`, *Commit messages*). A change users should
+  receive typed `chore`, `docs`, `refactor` or `perf` never ships, a stray `!` cuts a major, and a
+  word ending in `feat` or `fix` right before a colon anywhere in a subject counts as that type. A
+  release that adds or moves a byte monmux can send is at least a minor (the catalog rule), never a
+  patch. Every commit in the range counts, not just the title.
 
 Review-only invariants that AGENTS.md states briefly or not at all:
 
@@ -156,13 +143,11 @@ Review-only invariants that AGENTS.md states briefly or not at all:
   followed, plain file only, and refused if the file or its directory is
   writable by group or other. A second copy of this check, or a backend
   bypassing it, is a finding.
-- **Tests never execute an external binary.** Four layers (`AGENTS.md`): `SystemRunner` and the
-  wiring only in `src/bin_support/` (binary-only), and `Deps` without a default; one
-  `std::process::Command::new`, banned in `clippy.toml` and `#[expect]`ed once; the runtime
-  refusal under `cfg!(test)` or any `MONMUX_NO_EXEC`; `meta/tests/no_exec.rs` scanning `tests/`,
-  `meta/`, `crates/`, `#[cfg(test)]` modules and doctests. A change that moves the runner into the
-  library, adds a spawn site or an `#[expect(clippy::disallowed_methods)]`, narrows the scan, adds
-  an allowlist entry to it, or makes the guard read only `=1` is critical.
+- **Tests never execute an external binary.** The four layers are in `AGENTS.md` (HARD RULE). A
+  change that moves the runner or the wiring into the library, gives `Deps` a default, adds a spawn
+  site or an `#[expect(clippy::disallowed_methods)]`, removes the ban from `clippy.toml`, narrows
+  the scan of `meta/tests/no_exec.rs` or adds an allowlist entry to it, drops the refusal under
+  `cfg!(test)`, or makes the guard read only `MONMUX_NO_EXEC=1` is critical.
 - **Layering holds.** `src/policy.rs` is pure decision logic with no I/O. `src/backend/mod.rs`
   declares the backend modules but uses no item of theirs. `src/edid.rs` carries no raw EDID bytes
   out of the parser. `src/app` orchestrates and never formats for the terminal; `src/cli` owns
@@ -174,8 +159,6 @@ Review-only invariants that AGENTS.md states briefly or not at all:
 - **Fixtures are synthetic.** Serials and UUIDs in `testdata/` come from the
   fixed allowlist a test enforces. A real serial in a fixture, a commit, or a
   doc example is critical.
-- **Every Rust and shell file carries the Apache 2.0 header** from
-  `.idea/copyright/Apache_2_0.xml`.
 
 ## Adversarial passes
 
@@ -228,11 +211,8 @@ concrete failing input per candidate rather than asserting "looks fine".
   (`Decision::assumed` → `app::Options::on_assumed`) is printed before anything is planned, that a
   warning that cannot be printed stops the switch, and that an outcome after a failed write still
   reports the bypass.
-- **Exit codes:** `0` sent, `2` refused with nothing written, `1` the tool ran
-  and failed or the request could not be made, `64` the command line did not
-  parse or an argument names nothing. Trace every new path to its `Exit`. A
-  read-only command that fails must read as a diagnostic, not as a refused
-  write.
+- **Exit codes:** trace every new path to its `Exit` and check it against `AGENTS.md` (*Conventions
+  worth knowing*). A read-only command that fails must read as a diagnostic, not as a refused write.
 - **Cross-OS:** does the change still compile for `aarch64-apple-darwin`? Does
   shared code reference a Linux-only symbol? Does a `select.rs` change leave the
   `not(any(linux, macos))` arm wrong?

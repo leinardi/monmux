@@ -9,6 +9,20 @@ approve: true
 guidance:
   - .agents/skills/adversarial-review/SKILL.md
   - AGENTS.md
+  # The rules for releases and CI, only where a change can break them.
+  - file: .agents/skills/adversarial-review/references/release-and-ci.md
+    paths:
+      - .github/**
+      - .mk/**
+      - Makefile
+      - crates/catalog-gen/src/bin/relnotes.rs
+      - crates/catalog-gen/src/relnotes.rs
+      - docs/release.md
+      - meta/tests/ci_gates.rs
+      - meta/tests/release_pins.rs
+      - packaging/**
+      - rust-toolchain.toml
+      - scripts/**
 
 instructions:
   - text: |
