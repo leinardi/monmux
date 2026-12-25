@@ -17,12 +17,12 @@
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
-use config_layer::yaml::{self, Booleans};
+use config_layer::yaml;
 
 use super::{Config, ConfigError, FILE_NAME, from_map, load, load_from, path};
 
 fn parse(text: &str) -> Result<Config, Vec<String>> {
-    from_map(&yaml::parse(text, Booleans::AnyCase).unwrap_or_else(|error| panic!("{error}")))
+    from_map(&yaml::parse(text).unwrap_or_else(|error| panic!("{error}")))
 }
 
 /// Go: `TestParseReadsEveryKey`
@@ -92,11 +92,23 @@ fn a_value_that_is_not_text_is_refused() {
     );
 }
 
+/// A leading zero before an 8 or a 9 is no octal number, and a boolean in another case is no
+/// boolean: both are text, kept as written.
+#[test]
+fn an_unquoted_value_that_is_no_number_or_boolean_is_text() {
+    for value in ["0899", "tRuE"] {
+        assert_eq!(
+            parse(&format!("serial: {value}\n")).map(|config| config.serial),
+            Ok(Some(value.to_owned()))
+        );
+    }
+}
+
 /// A duplicate key is refused by the YAML reader itself, so a second, contradicting pin cannot
 /// silently win.
 #[test]
 fn a_duplicate_key_is_refused() {
-    assert!(yaml::parse("serial: A\nserial: B\n", Booleans::AnyCase).is_err());
+    assert!(yaml::parse("serial: A\nserial: B\n").is_err());
 }
 
 /// monmux works without a configuration file.

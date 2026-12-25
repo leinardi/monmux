@@ -19,7 +19,7 @@ The port uses the crates shared with the other Rust projects (gotilert, swarm-sc
 bitgauge), from [rust-common](https://github.com/leinardi/rust-common), pinned by release tag.
 `make rust-pin-bump TAG=vX.Y.Z` moves the pin and the next line together.
 
-The current pin is v4.1.0. <!-- rust-pin-current -->
+The current pin is v5.0.0. <!-- rust-pin-current -->
 
 | Crate | Used for | Since |
 | --- | --- | --- |
@@ -68,14 +68,14 @@ Libraries:
 
 The catalog generator (phase 4):
 
-- **`catalog-gen` reads `models.yaml` with serde derive and serde-saphyr directly**, at the
-  version and with the options config-layer uses (strict booleans, YAML 1.1 octal, duplicate keys
-  refused), rather than through config-layer's untyped tree. The catalog is a typed nested document
-  (models holding identities, inputs and evidence), not a flat set of keys with layered sources:
-  `#[serde(deny_unknown_fields)]` on every struct gives the same strictness, and the generator's
-  own rules then run over typed values. A value the file may leave out is an `Option`, so
-  validation can name what is missing; an optional text key (`caveat`, `reason`) is read through
-  a visitor that keeps "absent", "written but not text" and "text" apart.
+- **`catalog-gen` reads `models.yaml` with serde derive and serde-saphyr directly**, at the version
+  and with the options config-layer uses (strict booleans, YAML 1.1 octal, duplicate keys refused)
+  and with quoted numbers and booleans accepted, rather than through config-layer's untyped tree.
+  The catalog is a typed nested document (models holding identities, inputs and evidence), not a
+  flat set of keys with layered sources: `#[serde(deny_unknown_fields)]` on every struct gives the
+  same strictness, and the generator's own rules then run over typed values. A value the file may
+  leave out is an `Option`, so validation can name what is missing; an optional text key (`caveat`,
+  `reason`) is read through a visitor that keeps "absent", "written but not text" and "text" apart.
 - **Parse, validate, render.** `catalog_gen::validate` turns the document as written into a
   catalog in which every value is present and every mechanism, grade and input name is typed, so
   the renderers have no failure left: an unknown mechanism or a missing byte cannot reach them.
@@ -787,8 +787,8 @@ The catalog (phase 4):
   `Mechanism` outside the closed enum cannot be written down, in the catalog or anywhere else.
 - **`write_enabled` takes only `true` or `false`.** yaml.v3 also read YAML 1.1's `yes`, `on`, `no`
   and `off` (and `y`, `n`) into a typed boolean; serde-saphyr's strict booleans refuse them as a
-  malformed file. It accepts `true` and `false` in any case (`tRuE`), which yaml.v3 refused. The
-  committed catalog writes `true` and `false` only.
+  malformed file, and another case (`tRuE`) too, as yaml.v3 did. The committed catalog writes `true`
+  and `false` only.
 - **Problems are listed one per line** under "the catalog breaks its rules", each the rule's
   summary and the entry, without Go's `generate:` prefix; a malformed file is reported with
   serde-saphyr's line and column.
