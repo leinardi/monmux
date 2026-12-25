@@ -27,7 +27,7 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use config_layer::yaml::{self, Booleans, FileError, MissingFile};
+use config_layer::yaml::{self, FileError, MissingFile};
 use config_layer::{Location, Map, Node, Origin, Raw};
 
 use crate::lexical::clean;
@@ -290,8 +290,7 @@ fn same_file(file: &Path, moved_to: Option<&Path>) -> bool {
 ///
 /// [`ConfigError::Unreadable`] or [`ConfigError::Invalid`], naming the file.
 pub fn load_from(path: &Path) -> Result<Config, ConfigError> {
-    let map = yaml::read_file(path, MissingFile::Empty, Booleans::AnyCase)
-        .map_err(ConfigError::Unreadable)?;
+    let map = yaml::read_file(path, MissingFile::Empty).map_err(ConfigError::Unreadable)?;
     from_map(&map).map_err(|problems| ConfigError::Invalid {
         path: path.to_owned(),
         problems,

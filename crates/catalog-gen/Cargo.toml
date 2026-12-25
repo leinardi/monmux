@@ -26,7 +26,7 @@ monmux-input.workspace = true
 serde = { version = "1.0.230", features = ["derive"] }
 # The YAML parser, at the version and with the options config-layer uses: strict booleans, YAML
 # 1.1 octal, duplicate keys refused, and one document per file.
-serde-saphyr = { version = "=2.0.0", default-features = false, features = ["deserialize"] }
+serde-saphyr = { version = "=3.2.0", default-features = false, features = ["deserialize"] }
 thiserror.workspace = true
 
 [dev-dependencies]

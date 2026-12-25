@@ -20,9 +20,9 @@
 //! monitor, which is exactly the guess the catalog exists to prevent.
 //!
 //! Decoding is strict: an unknown key, a duplicate key, a value out of range for its field, a
-//! boolean other than `true` or `false` (in any case), or a second document is an error, so a
-//! misspelled field cannot silently drop an entry and a second entry list cannot sit in the file
-//! unread.
+//! boolean other than `true` or `false` (also `True`, `TRUE`, `False` and `FALSE`), or a second
+//! document is an error, so a misspelled field cannot silently drop an entry and a second entry list
+//! cannot sit in the file unread.
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -312,6 +312,8 @@ pub fn parse(source: &str) -> Result<Document, Error> {
         strict_booleans: true,
         // `010` is 8, as yaml.v3 reads an integer with a leading zero.
         legacy_octal_numbers: true,
+        // A quoted number or boolean still fills its typed field, as serde-saphyr 2 read it.
+        coerce_quoted_scalars: true,
         duplicate_keys: serde_saphyr::DuplicateKeyPolicy::Error,
     };
     let documents: Vec<Document> = serde_saphyr::from_str_multiple_with_options(source, options)

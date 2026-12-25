@@ -194,6 +194,11 @@ fn invalid_catalogs_are_rejected() {
             Expect::Malformed,
         ),
         (
+            "a boolean in another case",
+            swap("write_enabled: true", "write_enabled: tRuE"),
+            Expect::Malformed,
+        ),
+        (
             "no models at all",
             "models: []\n".to_owned(),
             Expect::Breaks(Rule::EmptyCatalog),
@@ -387,6 +392,8 @@ fn a_value_wider_than_a_byte_renders_in_full() {
     assert_eq!(document.models[0].identities[0].product_code, Some(0x77D3));
     let octal = parse(&replaced(&valid(), "value: 0xD0", "value: 010")).expect("parses");
     assert_eq!(octal.models[0].inputs["dp"].value, Some(8));
+    let quoted = parse(&replaced(&valid(), "value: 0xD0", "value: \"0xD0\"")).expect("parses");
+    assert_eq!(quoted.models[0].inputs["dp"].value, Some(0xD0));
 }
 
 /// What an entry claims, and whether the claim is strong enough to be written to a monitor.

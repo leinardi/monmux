@@ -64,7 +64,8 @@ Every key is optional, and a missing file is not an error. **An unknown key is a
 that was silently ignored would leave you believing a pin is in effect when it is not, and for a
 serial pin that means writing to a monitor you meant to exclude. A key written twice is an error
 too, and so is a value that is not text: quote a serial YAML would read as a number
-(`serial: "0123"`), or its leading zero would be lost. A null or an empty value (`serial:`,
+(`serial: "0123"`), or its leading zero would be lost. (`0899` is no octal number, so YAML reads it
+as text, but quoting it is never wrong.) A null or an empty value (`serial:`,
 `serial: ~`, `serial: ""`) is not an error: it leaves the key unset, as if it were not written.
 Every unknown key and every value that is not text is reported at once, with its key, line and
 column, but an entry with both problems reports only its value: quote it, then run again to see the
