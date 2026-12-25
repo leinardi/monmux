@@ -51,7 +51,7 @@ if [[ ! ${SOURCE_DATE_EPOCH-} =~ ^[0-9]+$ ]]; then
 	exit 2
 fi
 
-if ! tar --version 2>/dev/null | grep -q 'GNU tar'; then
+if ! grep -q 'GNU tar' <<<"$(tar --version 2>/dev/null)"; then
 	printf 'release-tar: GNU tar is required (bsdtar cannot sort entries)\n' >&2
 	exit 1
 fi
