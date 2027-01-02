@@ -116,8 +116,8 @@ checksum = "e0921b3876b3a1df8a1c9f912e7f94342458022c2e84288015893d83c4d62a79"
 
 [[package]]
 name = "config-layer"
-version = "5.0.0"
-source = "git+https://github.com/leinardi/rust-common?tag=v5.0.0#c4f539693986d12e90de90b91565315c9c43f8ff"
+version = "6.0.0"
+source = "git+https://github.com/leinardi/rust-common?tag=v6.0.0#be29c31f9e8b56c488f7006d3cf0492e5cf8efe1"
 dependencies = [
  "granit-parser",
  "jiff",
@@ -446,8 +446,8 @@ checksum = "d902046e6a28a1e4c3cab97258a0ce11e994903f01c2d97a9447a0b3df85f4f6"
 
 [[package]]
 name = "repo-meta"
-version = "5.0.0"
-source = "git+https://github.com/leinardi/rust-common?tag=v5.0.0#c4f539693986d12e90de90b91565315c9c43f8ff"
+version = "6.0.0"
+source = "git+https://github.com/leinardi/rust-common?tag=v6.0.0#be29c31f9e8b56c488f7006d3cf0492e5cf8efe1"
 dependencies = [
  "regex",
  "serde-saphyr",
@@ -550,8 +550,8 @@ dependencies = [
 
 [[package]]
 name = "service-kit"
-version = "5.0.0"
-source = "git+https://github.com/leinardi/rust-common?tag=v5.0.0#c4f539693986d12e90de90b91565315c9c43f8ff"
+version = "6.0.0"
+source = "git+https://github.com/leinardi/rust-common?tag=v6.0.0#be29c31f9e8b56c488f7006d3cf0492e5cf8efe1"
 
 [[package]]
 name = "sha2"
@@ -602,8 +602,8 @@ dependencies = [
 
 [[package]]
 name = "testenv-core"
-version = "5.0.0"
-source = "git+https://github.com/leinardi/rust-common?tag=v5.0.0#c4f539693986d12e90de90b91565315c9c43f8ff"
+version = "6.0.0"
+source = "git+https://github.com/leinardi/rust-common?tag=v6.0.0#be29c31f9e8b56c488f7006d3cf0492e5cf8efe1"
 dependencies = [
  "jiff",
  "regex",
